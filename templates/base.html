@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="zh-TW">
+<head>
+  <title>
+    {% block title %}輿情分析平台{% endblock %}
+  </title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+
+  <style>
+    /* ════════════════════════════════════════════════════════
+       字體層級系統（最大 28px，依序遞減）
+       28px — 頁面主標題
+       24px — 次標題 / navbar brand
+       20px — 卡片區塊標題 / form-label
+       18px — body 基準 / navbar 按鈕 / dropdown
+       16px — 表單輸入 / pill 按鈕 / rank 文字
+       14px — 說明文字 / meta 資訊
+    ════════════════════════════════════════════════════════ */
+
+    /* ── 全域變數 ── */
+    :root {
+      --navy:    #0b1622;
+      --navy2:   #112030;
+      --navy3:   #162840;
+      --accent:  #4A9EE0;
+      --accent2: #1DB87A;
+      --accent3: #E05A30;
+      --text:    #edf1f6;
+      --muted:   #7a8fa3;
+      --muted2:  #4e6070;
+      --border:  rgba(255,255,255,0.07);
+      --border2: rgba(255,255,255,0.12);
+      --card:    rgba(255,255,255,0.035);
+      --card2:   rgba(255,255,255,0.06);
+      --radius:  12px;
+      --radius-sm: 8px;
+      --shadow:  0 4px 24px rgba(0,0,0,0.35);
+      --shadow-sm: 0 2px 8px rgba(0,0,0,0.2);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ── Body（18px 基準） ── */
+    body {
+      font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif;
+      background: var(--navy);
+      background-image:
+        radial-gradient(ellipse at 20% 0%, rgba(74,158,224,0.06) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 100%, rgba(29,184,122,0.04) 0%, transparent 60%);
+      color: var(--text);
+      font-size: 18px;
+      line-height: 1.65;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ════════════════════
+       共用卡片
+    ════════════════════ */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border) !important;
+      border-radius: var(--radius) !important;
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+      transition: border-color .2s;
+    }
+    .card:hover { border-color: var(--border2) !important; }
+
+    .card-header {
+      background: rgba(255,255,255,0.025) !important;
+      border-bottom: 1px solid var(--border) !important;
+      padding: 14px 22px;
+      border-radius: var(--radius) var(--radius) 0 0 !important;
+    }
+    .card-body { padding: 22px 24px; }
+
+    /* ════════════════════
+       字體層級
+    ════════════════════ */
+
+    /* 28px — 頁面主標題 */
+    .page-heading {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+      letter-spacing: -.01em;
+      line-height: 1.2;
+    }
+
+    /* 24px — 次標題 */
+    .page-subheading {
+      font-size: 20px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* 20px — 卡片區塊標題 / form label */
+    .form-label-dark {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: .02em;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    /* 18px — 表單輸入（繼承 body） */
+    .form-select-dark,
+    .form-input-dark {
+      width: 100%;
+      background: rgba(255,255,255,0.055) !important;
+      border: 1px solid var(--border2) !important;
+      border-radius: var(--radius-sm) !important;
+      color: var(--text) !important;
+      padding: 11px 16px;
+      font-size: 18px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .18s, box-shadow .18s;
+    }
+    .form-select-dark:focus,
+    .form-input-dark:focus {
+      border-color: rgba(74,158,224,0.55) !important;
+      box-shadow: 0 0 0 3px rgba(74,158,224,0.12) !important;
+    }
+    .form-select-dark option { background: var(--navy2); color: var(--text); }
+
+    /* 16px — 說明文字 */
+    .form-text-dark {
+      font-size: 16px;
+      color: var(--muted);
+      margin-top: 7px;
+      line-height: 1.55;
+    }
+
+    /* ════════════════════
+       共用按鈕
+    ════════════════════ */
+    .btn-accent {
+      background: linear-gradient(135deg, var(--accent), #357fc0);
+      border: none;
+      border-radius: var(--radius-sm);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 600;
+      padding: 13px 24px;
+      cursor: pointer;
+      transition: opacity .18s, transform .1s, box-shadow .18s;
+      width: 100%;
+      letter-spacing: .02em;
+      box-shadow: 0 4px 14px rgba(74,158,224,0.3);
+    }
+    .btn-accent:hover  { opacity: .9; box-shadow: 0 6px 20px rgba(74,158,224,0.4); }
+    .btn-accent:active { transform: scale(.98); }
+
+    /* ════════════════════
+       Pill 元件（16px）
+    ════════════════════ */
+    .pill-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill-btn {
+      padding: 7px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--border2);
+      font-size: 16px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
+      cursor: pointer;
+      transition: all .15s;
+      user-select: none;
+      line-height: 1.4;
+    }
+    .pill-btn:hover {
+      color: var(--text);
+      border-color: rgba(74,158,224,0.4);
+      background: rgba(74,158,224,0.06);
+    }
+    .pill-btn.active {
+      background: rgba(74,158,224,0.15);
+      color: var(--accent);
+      border-color: rgba(74,158,224,0.45);
+      font-weight: 600;
+    }
+
+    /* ════════════════════
+       Rank List（16px）
+    ════════════════════ */
+    .rank-row {
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 8px; border-radius: var(--radius-sm);
+      transition: background .12s;
+    }
+    .rank-row:hover { background: rgba(255,255,255,0.04); }
+
+    .rank-badge {
+      width: 28px; height: 28px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; flex-shrink: 0;
+    }
+    .rank-1 { background: linear-gradient(135deg,#FAC775,#f0a830); color: #3a1f00; }
+    .rank-2 { background: linear-gradient(135deg,#D3D1C7,#b8b5aa); color: #2a2a28; }
+    .rank-3 { background: linear-gradient(135deg,#F0997B,#e07050); color: #3d1208; }
+    .rank-n { background: rgba(255,255,255,0.08); color: var(--muted); }
+
+    .rank-name  { font-size: 16px; color: var(--text); min-width: 64px; }
+    .bar-track  { flex: 1; height: 5px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; }
+    .bar-fill   { height: 100%; border-radius: 3px; transition: width .5s ease; }
+    .rank-count { font-size: 16px; color: var(--muted); min-width: 36px; text-align: right; }
+
+    /* ════════════════════
+       Keyword Grid
+    ════════════════════ */
+    .kw-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px,1fr));
+      gap: 8px;
+    }
+    .kw-item {
+      background: rgba(74,158,224,0.07);
+      border: 1px solid rgba(74,158,224,0.15);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      transition: background .15s;
+    }
+    .kw-item:hover { background: rgba(74,158,224,0.13); }
+    .kw-word  { font-size: 16px; color: var(--text); }
+    .kw-count { font-size: 14px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+
+    /* ════════════════════
+       分隔線 / Meta 列
+    ════════════════════ */
+    .dark-divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+
+    .meta-row  { display: flex; align-items: center; gap: 8px; }
+    .meta-dot  { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); flex-shrink: 0; }
+    .meta-text { font-size: 14px; color: var(--muted); }
+
+    /* ════════════════════
+       導覽列（重新設計）
+    ════════════════════ */
+    .navbar.custom-nav {
+      background: rgba(17,32,48,0.95) !important;
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 0 20px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Brand — 24px */
+    .navbar-brand {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text) !important;
+      letter-spacing: .02em;
+      padding: 12px 0;
+    }
+    .navbar-brand span { color: var(--accent); }
+    .navbar-brand:hover { opacity: .88; }
+
+    /* Navbar 下拉按鈕 — 18px */
+    .navbar-nav .btn.dropdown-toggle {
+      color: var(--muted);
+      font-size: 18px;
+      font-weight: 500;
+      border: none;
+      background: transparent;
+      padding: 14px 16px;
+      transition: color .15s;
+      box-shadow: none;
+      border-radius: var(--radius-sm);
+    }
+    .navbar-nav .btn.dropdown-toggle:hover,
+    .navbar-nav .btn.dropdown-toggle:focus {
+      color: var(--text);
+      background: rgba(255,255,255,0.04);
+    }
+    .navbar-nav .btn.dropdown-toggle.show { color: var(--accent); }
+
+    .navbar-toggler { border-color: var(--border2); padding: 6px 10px; }
+    .navbar-toggler-icon { filter: invert(1) grayscale(100%) brightness(200%); }
+
+    /* Dropdown 選單 — 18px */
+    .dropdown-menu.custom-dropdown {
+      background: var(--navy2);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      padding: 8px 0;
+      min-width: 240px;
+    }
+    .dropdown-menu.custom-dropdown .dropdown-item {
+      color: var(--text);
+      font-size: 18px;
+      padding: 11px 22px;
+      transition: background .15s, color .15s, padding-left .15s;
+      border-radius: 0;
+    }
+    .dropdown-menu.custom-dropdown .dropdown-item:hover {
+      background: rgba(74,158,224,0.08);
+      color: var(--accent);
+      padding-left: 28px;
+    }
+    .dropdown-menu.custom-dropdown .dropdown-item.highlight {
+      color: var(--accent2) !important;
+    }
+    .dropdown-menu.custom-dropdown .dropdown-item.highlight:hover {
+      color: #3dd9a0 !important;
+    }
+    .dropdown-divider { border-top-color: var(--border); margin: 4px 0; }
+
+    /* ── 14px — 最小文字（Dropdown meta/說明） ── */
+    .dropdown-menu.custom-dropdown .dropdown-item small {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* ════════════════════
+       Chart.js 區
+    ════════════════════ */
+    .chart-wrap { position: relative; width: 100%; }
+
+    /* ════════════════════
+       頁面容器微調
+    ════════════════════ */
+    .page-container {
+      padding-top: 8px;
+      padding-bottom: 48px;
+    }
+
+    /* ════════════════════
+       響應式
+    ════════════════════ */
+    @media (max-width: 992px) {
+      .navbar-nav .btn.dropdown-toggle { font-size: 17px; padding: 11px 14px; }
+      .dropdown-menu.custom-dropdown .dropdown-item { font-size: 17px; }
+    }
+    @media (max-width: 768px) {
+      body { font-size: 17px; }
+      .page-heading { font-size: 24px; }
+      .page-subheading { font-size: 18px; }
+      .form-label-dark { font-size: 18px; }
+      .split-layout { flex-direction: column; }
+    }
+  </style>
+
+  {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+  <div class="container-fluid px-3 px-md-4 page-container">
+    <div class="row">
+
+      <!-- ══ 導覽列 ══ -->
+      <div class="col-12 mb-4 mt-3">
+        <nav class="navbar navbar-expand-lg navbar-dark custom-nav">
+          <div class="container-fluid px-0">
+
+            <a class="navbar-brand" href="{% url 'home' %}">輿情<span>大數據</span></a>
+
+            <button class="navbar-toggler" type="button"
+              data-bs-toggle="collapse" data-bs-target="#navbarMain"
+              aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+              <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarMain">
+              <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+
+                <!-- 熱門分析 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      熱門分析
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="{% url 'app_top_keyword:home' %}">熱門關鍵詞分析</a>
+                      <a class="dropdown-item" href="{% url 'app_top_person:home' %}">熱門人物排行分析</a>
+                      <a class="dropdown-item" href="#">命名實體熱門分析</a>
+                      <a class="dropdown-item highlight fw-bold" href="#">昨日誰最大</a>
+                      <a class="dropdown-item" href="{% url 'app_pk:home' %}">聲量比較</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 進階查詢 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      進階查詢
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="{% url 'app_user_keyword:home' %}">自訂關鍵詞熱門度分析</a>
+                      <a class="dropdown-item" href="{% url 'app_user_keyword_db:home' %}">自訂全文檢索與關聯分析 DB</a>
+                      <a class="dropdown-item" href="{% url 'app_user_keyword_sentiment:home' %}">自訂關鍵詞情緒分析</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- AI 分析報告 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      AI 分析報告
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="{% url 'app_user_keyword_llm_report:home' %}">自訂關鍵詞 AI 分析報告</a>
+                      <a class="dropdown-item" href="{% url 'app_comment_sentiment:dashboard' %}">Yahoo 新聞留言區分析</a>
+                      <a class="dropdown-item" href="{% url 'app_yahoo_news_report:home' %}">Yahoo 新聞 AI 摘要報告</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 特色分析 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      特色分析
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item highlight fw-bold" href="{% url 'app_scchen:home' %}">時中聲量我最大</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item highlight fw-bold" href="{% url 'app_pk_president:home' %}">美中台總統聲量觀測站</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item" href="{% url 'app_party_ranking:home' %}">政黨聲量排行榜</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 新聞推薦 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      新聞推薦
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="#">Bert/Qwen 查找相似新聞</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 自然語言理解 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      NLU 理解
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="#">語言模型情緒分類</a>
+                      <a class="dropdown-item" href="#">語言模型新聞分類</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 使用 DB -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      使用 DB
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="{% url 'app_user_keyword_db:home' %}">自訂全文檢索與關聯分析db</a>
+                      <a class="dropdown-item" href="{% url 'app_top_person_db:home' %}">熱門人物資料庫查詢</a>
+                      <a class="dropdown-item" href="#">昨日新聞資料庫全文檢索</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 特色應用 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      特色應用
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="#">高雄市長選舉人氣分析</a>
+                      <a class="dropdown-item" href="#">珊珊市長人氣</a>
+                      <a class="dropdown-item" href="#">阿邁市長人氣</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item" href="#">疫情發燒監視</a>
+                      <a class="dropdown-item" href="#">蘋果發燒站</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item" href="#">人氣美食排行榜</a>
+                      <a class="dropdown-item" href="#">財經議題排行榜</a>
+                      <a class="dropdown-item" href="#">股市新聞監視站</a>
+                      <a class="dropdown-item" href="#">科技新聞熱門議題分析</a>
+                      <a class="dropdown-item" href="#">人力銀行職缺大熱門</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item" href="#">批踢踢酸民大吐槽</a>
+                      <a class="dropdown-item" href="#">批踢踢鄉民來八卦</a>
+                      <a class="dropdown-item" href="#">滴卡大學生關心議題</a>
+                      <div class="dropdown-divider"></div>
+                      <a class="dropdown-item" href="#">新聞媒體政黨傾向分析</a>
+                      <a class="dropdown-item" href="#">自訂競爭大 PK</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 付費訂閱 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      付費訂閱
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="#">長時間監測分析（收費表）</a>
+                      <a class="dropdown-item" href="#">更多資料庫分析（收費表）</a>
+                      <a class="dropdown-item" href="#">為你訂製輿情分析任務（報價）</a>
+                    </div>
+                  </div>
+                </li>
+
+                <!-- 關於 -->
+                <li class="nav-item">
+                  <div class="btn-group">
+                    <button type="button" class="btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      關於
+                    </button>
+                    <div class="dropdown-menu custom-dropdown">
+                      <a class="dropdown-item" href="{% url 'home' %}">課程介紹網頁</a>
+                      <a class="dropdown-item" href="#">如何使用輿情 API</a>
+                    </div>
+                  </div>
+                </li>
+
+              </ul>
+            </div><!-- /collapse -->
+          </div>
+        </nav>
+      </div><!-- /col-12 navbar -->
+
+      <!-- ══ 頁面內容 ══ -->
+      <div class="col-12">
+        {% block content %}{% endblock %}
+      </div>
+
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,430 @@
+{% extends 'base.html' %}
+
+{% block title %}輿情分析平台 - 熱門關鍵詞分析{% endblock %}
+
+{% block extra_css %}
+<style>
+  /* ── 視圖切換按鈕 ── */
+  .view-toggle {
+    display: flex;
+    gap: 4px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+  }
+  .view-btn {
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+    font-family: inherit;
+  }
+  .view-btn.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  .view-btn:not(.active):hover { color: var(--text); }
+
+  /* ── 詞雲容器 ── */
+  #wordcloud-wrap {
+    width: 100%;
+    height: 280px;
+    position: relative;
+    display: none;          /* 預設隱藏，切換後顯示 */
+  }
+  #wordcloud-canvas {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  /* ── 詞雲 Tooltip ── */
+  #wc-tooltip {
+    position: fixed;
+    display: none;
+    pointer-events: none;
+    background: var(--navy2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12px;
+    color: var(--text);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    z-index: 9999;
+    line-height: 1.7;
+  }
+
+  /* ── 詞雲空白提示 ── */
+  #wc-empty {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <!-- 頁面標題 -->
+  <div class="col-12">
+    <h1 class="page-heading">熱門關鍵詞分析</h1>
+    <p class="page-subheading">探索各類新聞最關注的重要議題與關鍵字・近 4 週資料</p>
+  </div>
+
+  <!-- 左欄：篩選條件 -->
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">篩選條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <div>
+          <label class="form-label-dark" for="cate-selected">新聞類別</label>
+          <select id="cate-selected" name="news_category" class="form-select-dark">
+            <option value="全部" selected>全部</option>
+            <option value="政治">政治</option>
+            <option value="國際">國際</option>
+            <option value="國內">國內</option>
+            <option value="公共政策">公共政策</option>
+            <option value="醫療健康">醫療健康</option>
+            <option value="藝文">藝文</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="form-label-dark" for="topk-selected">顯示熱門詞數量（Top-K）</label>
+          <input type="number" id="topk-selected" name="topk" value="30"
+                 class="form-input-dark" min="5" max="50" />
+          <div class="form-text-dark">詞雲建議設 20–50 個，長條圖建議 5–15 個</div>
+        </div>
+
+        <hr class="dark-divider">
+        <button type="button" id="btn-ok" class="btn-accent">開始查詢</button>
+
+        <div class="meta-row mt-auto">
+          <div class="meta-dot"></div>
+          <span class="meta-text">資料範圍：最近 4 週</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 右欄：圖表區（長條圖 / 詞雲 切換） -->
+  <div class="col-lg-8">
+    <div class="card h-100">
+
+      <!-- card-header：標題 + 切換按鈕 -->
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;" id="chart-title">
+          關鍵字聲量長條圖
+        </span>
+        <div class="view-toggle">
+          <button class="view-btn active" id="btn-bar" onclick="switch_view('bar')">長條圖</button>
+          <button class="view-btn"        id="btn-wc"  onclick="switch_view('wc')">詞雲</button>
+        </div>
+      </div>
+
+      <div class="card-body d-flex align-items-center" style="position:relative;">
+
+        <!-- 長條圖 -->
+        <div class="chart-wrap w-100" id="bar-wrap" style="height:280px;">
+          <canvas id="mychart"></canvas>
+        </div>
+
+        <!-- 詞雲 -->
+        <div id="wordcloud-wrap">
+          <canvas id="wordcloud-canvas"></canvas>
+          <div id="wc-empty">查無資料，請重新查詢</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部：詳細列表 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">詳細聲量列表</span>
+      </div>
+      <div class="card-body">
+        <div id="topkeys" class="kw-grid"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Tooltip（詞雲用） -->
+<div id="wc-tooltip"></div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
+<script>
+  /* ════════════════════════════════════════
+     調色盤
+  ════════════════════════════════════════ */
+  const PALETTE = [
+    '#378ADD','#1D9E75','#D85A30','#D4537E','#7F77DD',
+    '#639922','#BA7517','#E24B4A','#0F6E56','#993C1D',
+    '#185FA5','#3B6D11','#854F0B','#993556','#534AB7'
+  ];
+
+  /* ════════════════════════════════════════
+     狀態
+  ════════════════════════════════════════ */
+  let barchart     = null;
+  let current_view = 'bar';   // 'bar' | 'wc'
+  let last_data    = null;    // 快取最新 API 資料，切換視圖時不需重新 AJAX
+
+  /* ════════════════════════════════════════
+     視圖切換
+  ════════════════════════════════════════ */
+  function switch_view(view) {
+    current_view = view;
+
+    if (view === 'bar') {
+      $('#bar-wrap').show();
+      $('#wordcloud-wrap').hide();
+      $('#chart-title').text('關鍵字聲量長條圖');
+      $('#btn-bar').addClass('active');
+      $('#btn-wc').removeClass('active');
+      /* 重繪長條圖（切換後 canvas 尺寸可能改變） */
+      if (last_data) show_chart(last_data.chart_data);
+    } else {
+      $('#bar-wrap').hide();
+      $('#wordcloud-wrap').show();
+      $('#chart-title').text('關鍵字聲量詞雲');
+      $('#btn-wc').addClass('active');
+      $('#btn-bar').removeClass('active');
+      /* 等 DOM 顯示後再繪製詞雲，確保取得正確寬高 */
+      if (last_data) setTimeout(function () { show_wordcloud(last_data.wf_pairs); }, 30);
+    }
+  }
+
+  /* ════════════════════════════════════════
+     初始載入 & 事件
+  ════════════════════════════════════════ */
+  call_ajax();
+  $('#cate-selected').on('change', call_ajax);
+  $('#btn-ok').on('click', call_ajax);
+
+  /* ════════════════════════════════════════
+     AJAX
+  ════════════════════════════════════════ */
+  function call_ajax() {
+    const cate = $('#cate-selected').val();
+    const topk = parseInt($('#topk-selected').val()) || 30;
+
+    $.ajax({
+      type: 'POST',
+      url: 'http://127.0.0.1:8000/topword/api_get_cate_topword/', 
+      data: {
+        news_category: cate,
+        topk: topk,
+        csrfmiddlewaretoken: '{{ csrf_token }}'
+      },
+      success: function (received) {
+        if (received.error) { console.error('API error:', received.error); return; }
+
+        last_data = received;   /* 快取供切換視圖使用 */
+
+        show_top_keys(received.wf_pairs);
+
+        if (current_view === 'bar') {
+          show_chart(received.chart_data);
+        } else {
+          setTimeout(function () { show_wordcloud(received.wf_pairs); }, 30);
+        }
+      },
+      error: function (xhr) { console.error('Request failed:', xhr.status); }
+    });
+  }
+
+  /* ════════════════════════════════════════
+     渲染：詳細列表
+  ════════════════════════════════════════ */
+  function show_top_keys(items) {
+    const $grid = $('#topkeys').empty();
+    items.forEach(function (item) {
+      const word  = Array.isArray(item) ? item[0] : item;
+      const count = Array.isArray(item) ? item[1] : '';
+      $grid.append(
+        '<div class="kw-item">'
+        + '<span class="kw-word">' + word + '</span>'
+        + '<span class="kw-count">' + count + '</span>'
+        + '</div>'
+      );
+    });
+  }
+
+  /* ════════════════════════════════════════
+     渲染：長條圖
+  ════════════════════════════════════════ */
+  function show_chart(chart_data) {
+    const labels   = chart_data.labels;
+    const values   = chart_data.values;
+    const category = chart_data.category;
+    const colors   = values.map(function (_, i) { return PALETTE[i % PALETTE.length]; });
+
+    if (barchart) barchart.destroy();
+
+    barchart = new Chart(document.getElementById('mychart'), {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: category + ' 關鍵字',
+          data: values,
+          backgroundColor: colors.map(function (c) { return c + 'CC'; }),
+          borderColor: colors,
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        legend: { display: false },
+        scales: {
+          yAxes: [{
+            ticks: { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { color: 'rgba(255,255,255,0.06)', zeroLineColor: 'rgba(255,255,255,0.1)' }
+          }],
+          xAxes: [{
+            ticks: { fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { display: false }
+          }]
+        }
+      }
+    });
+  }
+
+  /* ════════════════════════════════════════
+     渲染：詞雲
+  ════════════════════════════════════════ */
+  function show_wordcloud(items) {
+    const canvas = document.getElementById('wordcloud-canvas');
+    const wrap   = document.getElementById('wordcloud-wrap');
+    const $empty = $('#wc-empty');
+
+    if (!items || items.length === 0) {
+      $empty.css('display', 'flex');
+      return;
+    }
+    $empty.hide();
+
+    /* 設定 canvas 實際像素尺寸（配合 devicePixelRatio 避免模糊） */
+    const dpr = window.devicePixelRatio || 1;
+    const W   = wrap.clientWidth  || 600;
+    const H   = wrap.clientHeight || 280;
+    canvas.width  = W * dpr;
+    canvas.height = H * dpr;
+
+    /* 將資料轉成 wordcloud2 格式：[word, weight] */
+    const max_val = items[0][1] || 1;
+    const wc_list = items.map(function (item, i) {
+      const word   = Array.isArray(item) ? item[0] : item;
+      const count  = Array.isArray(item) ? item[1] : 1;
+      /* 字體大小：最大詞 52px，最小詞 14px，依聲量線性縮放 */
+      const size   = Math.round(22 + (count / max_val) * 68);
+      return [word, size];
+    });
+
+    /* 顏色函式：依索引循環調色盤 */
+    let color_idx = 0;
+    function next_color() {
+      const c = PALETTE[color_idx % PALETTE.length];
+      color_idx++;
+      return c;
+    }
+
+    /* Tooltip */
+    const tooltip = document.getElementById('wc-tooltip');
+    const score_map = {};
+    items.forEach(function (item) {
+      if (Array.isArray(item)) score_map[item[0]] = item[1];
+    });
+
+    /* 清除舊詞雲事件再重繪 */
+    canvas.removeEventListener('mousemove', wc_mousemove);
+    canvas.removeEventListener('mouseout',  wc_mouseout);
+    canvas.addEventListener('mousemove', wc_mousemove);
+    canvas.addEventListener('mouseout',  wc_mouseout);
+
+    function wc_mousemove(e) {
+      /* wordcloud2 提供 getItemAtIndex / 無直接 hit-test API，
+         改用 canvas getImageData 位置接近詞的顏色來判斷（簡易版）
+         較精確的方式：把座標對應到 WordCloud item list */
+      const item = WordCloud.isSupported && window._wc_items
+        ? find_wc_item(e.offsetX * dpr, e.offsetY * dpr)
+        : null;
+      if (item) {
+        tooltip.innerHTML = '<b style="color:#378ADD;">' + item[0] + '</b>'
+          + '<br>聲量：<b>' + (score_map[item[0]] || '-') + '</b>';
+        tooltip.style.display = 'block';
+        tooltip.style.left = (e.clientX + 14) + 'px';
+        tooltip.style.top  = (e.clientY - 10) + 'px';
+      } else {
+        tooltip.style.display = 'none';
+      }
+    }
+    function wc_mouseout() { tooltip.style.display = 'none'; }
+
+    /* 儲存 item 位置供 hit-test */
+    window._wc_items = [];
+
+    WordCloud(canvas, {
+      list:            wc_list,
+      gridSize:        Math.round(8 * dpr),
+      weightFactor:    1,           /* 字體大小已在 wc_list 裡計算好 */
+      fontFamily:      "'Noto Sans TC', 'Microsoft JhengHei', sans-serif",
+      color:           next_color,  /* 每個詞從調色盤取色 */
+      rotateRatio:     0.3,         /* 30% 的詞會旋轉 90° */
+      rotationSteps:   2,           /* 只允許 0° 或 90° */
+      backgroundColor: 'transparent',
+      drawOutOfBound:  false,
+      shrinkToFit:     true,
+      /* 每個詞繪製完成後記錄位置，供 hit-test */
+      classes: function (word) { return 'wc-word'; },
+      item: function (item, dimension, fontsize, rotate, fill) {
+        if (item && dimension) {
+          window._wc_items.push({
+            word: item[0],
+            x: dimension.x, y: dimension.y,
+            w: dimension.w, h: dimension.h
+          });
+        }
+      }
+    });
+  }
+
+  /* 簡易 hit-test：找滑鼠位置最近的詞 */
+  function find_wc_item(mx, my) {
+    if (!window._wc_items) return null;
+    for (let i = 0; i < window._wc_items.length; i++) {
+      const it = window._wc_items[i];
+      if (mx >= it.x && mx <= it.x + it.w &&
+          my >= it.y && my <= it.y + it.h) {
+        return [it.word];
+      }
+    }
+    return null;
+  }
+</script>
+{% endblock %}

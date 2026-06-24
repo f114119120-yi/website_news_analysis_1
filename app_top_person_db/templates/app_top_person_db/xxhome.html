@@ -1,0 +1,303 @@
+{% extends 'base.html' %}
+{% block title %}熱門人物排行(DB版){% endblock %}
+
+{% block extra_css %}
+<style>
+  /* ── 沿用 base.html 變數 ── */
+
+  /* 排行榜列 */
+  .rank-item {
+    display: flex; align-items: center; gap: 14px;
+    padding: 11px 8px; border-radius: 8px;
+    transition: background .15s;
+  }
+  .rank-item:hover { background: rgba(255,255,255,.04); }
+
+  .rank-badge {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; flex-shrink: 0;
+  }
+  .rank-1 { background: linear-gradient(135deg,#FAC775,#f0a830); color: #3a1f00; }
+  .rank-2 { background: linear-gradient(135deg,#D3D1C7,#b8b5aa); color: #2a2a28; }
+  .rank-3 { background: linear-gradient(135deg,#F0997B,#e07050); color: #3d1208; }
+  .rank-n { background: rgba(255,255,255,.08); color: var(--muted); }
+
+  .rank-name  { font-size: 16px; color: var(--text); min-width: 80px; }
+  .bar-track  { flex: 1; height: 6px; background: rgba(255,255,255,.07); border-radius: 3px; overflow: hidden; }
+  .bar-fill   { height: 100%; border-radius: 3px; transition: width .6s ease; background: var(--accent); }
+  .rank-count { font-size: 15px; color: var(--muted); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* 管理員按鈕 */
+  .btn-admin {
+    background: rgba(29,158,117,.15);
+    border: 1px solid rgba(29,158,117,.35);
+    border-radius: 8px;
+    color: var(--accent2);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 9px 18px;
+    cursor: pointer;
+    transition: all .18s;
+    width: 100%;
+    text-align: center;
+    text-decoration: none;
+    display: block;
+  }
+  .btn-admin:hover {
+    background: rgba(29,158,117,.25);
+    color: var(--accent2);
+    text-decoration: none;
+  }
+
+  /* 空白提示 */
+  .empty-hint { color: var(--muted); font-size: 15px; padding: 2rem 0; text-align: center; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+{% if messages %}
+<div class="row mb-2">
+  <div class="col-12" id="msg-container">
+    {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+<script>
+  setTimeout(function () {
+    const el = document.getElementById('msg-container');
+    if (el) { el.style.transition = 'opacity .5s'; el.style.opacity = 0; setTimeout(() => el.remove(), 500); }
+  }, 3000);
+</script>
+{% endif %}
+
+<div class="row g-4">
+
+  <!-- ══ 標題 ══ -->
+  <div class="col-12">
+    <h1 class="page-heading">熱門人物排行榜(DB版)</h1>
+    <p class="page-subheading">統計各類別新聞中最常被報導的人物，資料週期：最近 4 週</p>
+  </div>
+
+  <!-- ══ 左欄：篩選條件 ══ -->
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">篩選條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <!-- 新聞類別 -->
+        <div>
+          <label class="form-label-dark">新聞類別</label>
+          <div class="pill-group" id="cate-group">
+            <button class="pill-btn active" data-val="全部">全部</button>
+            <button class="pill-btn" data-val="政治">政治</button>
+            <button class="pill-btn" data-val="國際">國際</button>
+            <button class="pill-btn" data-val="公共政策">公共政策</button>
+            <button class="pill-btn" data-val="醫療健康">醫療健康</button>
+            <button class="pill-btn" data-val="藝文">藝文</button>
+          </div>
+        </div>
+
+        <!-- 顯示人數 -->
+        <div>
+          <label class="form-label-dark">顯示幾位人物？</label>
+          <div class="pill-group" id="topk-group">
+            <button class="pill-btn"        data-val="5">5</button>
+            <button class="pill-btn active" data-val="10">10</button>
+            <button class="pill-btn"        data-val="20">20</button>
+            <button class="pill-btn"        data-val="30">30</button>
+            <button class="pill-btn"        data-val="40">40</button>
+            <button class="pill-btn"        data-val="50">50</button>
+          </div>
+          <div class="form-text-dark">預設顯示前 10 位</div>
+        </div>
+
+        <hr class="dark-divider">
+
+        <!-- 管理員：重新計算 -->
+        <div>
+          <label class="form-label-dark">系統管理</label>
+          <a href="{% url 'app_top_person_db:calculate_top_person' %}" class="btn-admin">
+            ⟳ 重新計算熱門人物
+          </a>
+          <div class="form-text-dark mt-2">建議每日執行一次，更新最新排行資料</div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ 右欄：結果 ══ -->
+  <div class="col-lg-8 d-flex flex-column gap-4">
+
+    <!-- 排行榜 -->
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="form-label-dark mb-0">人物聲量排行</span>
+        <span id="query_meta" class="form-text-dark mb-0"></span>
+      </div>
+      <div class="card-body">
+        <div id="ranking_list">
+          <p class="empty-hint">
+            <span class="spinner-grow spinner-grow-sm me-2"></span>載入中...
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 長條圖 -->
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">聲量長條圖</span>
+      </div>
+      <div class="card-body">
+        <canvas id="mychart"></canvas>
+      </div>
+    </div>
+
+  </div><!-- /col-lg-8 -->
+</div><!-- /row -->
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+
+<script>
+$(document).ready(function () {
+
+  // ── Pill 單選切換 ───────────────────────────────────────────────────
+  ['cate-group', 'topk-group'].forEach(function (id) {
+    $('#' + id).on('click', '.pill-btn', function () {
+      $('#' + id + ' .pill-btn').removeClass('active');
+      $(this).addClass('active');
+      callAjax();   // 切換即自動查詢
+    });
+  });
+
+  // ── AJAX 查詢 ────────────────────────────────────────────────────────
+  function callAjax() {
+    const cate = $('#cate-group .pill-btn.active').data('val');
+    const topk = $('#topk-group .pill-btn.active').data('val');
+
+    $('#ranking_list').html(
+      '<p class="empty-hint"><span class="spinner-grow spinner-grow-sm me-2"></span>查詢中...</p>'
+    );
+    $('#query_meta').text('');
+
+    $.ajax({
+      type : 'POST',
+      url  : 'api_get_topPerson/',
+      data : {
+        news_category       : cate,
+        topk                : topk,
+        csrfmiddlewaretoken : '{{ csrf_token }}',
+      },
+      success: function (received) {
+        if (received.error) {
+          $('#ranking_list').html(
+            `<p class="empty-hint" style="color:var(--accent3);">⚠ ${received.error}</p>`
+          );
+          return;
+        }
+
+        $('#query_meta').text(`${cate} ／ 前 ${topk} 位`);
+        renderRanking(received.wf_pairs);
+        renderChart(received.chart_data);
+      },
+      error: function () {
+        $('#ranking_list').html(
+          '<p class="empty-hint" style="color:var(--accent3);">⚠ 伺服器發生異常，請稍後再試。</p>'
+        );
+      }
+    });
+  }
+
+  // ── 排行榜渲染 ──────────────────────────────────────────────────────
+  function renderRanking(wf_pairs) {
+    if (!wf_pairs || wf_pairs.length === 0) {
+      $('#ranking_list').html('<p class="empty-hint">查無資料</p>');
+      return;
+    }
+
+    const maxCount = Math.max(...wf_pairs.map(p => p[1])) || 1;
+    const rankClasses = ['rank-1', 'rank-2', 'rank-3'];
+    let html = '';
+
+    wf_pairs.forEach(function (pair, idx) {
+      const name     = pair[0];
+      const count    = pair[1];
+      const barWidth = ((count / maxCount) * 100).toFixed(1);
+      const rankCls  = idx < 3 ? rankClasses[idx] : 'rank-n';
+
+      html += `
+        <div class="rank-item">
+          <div class="rank-badge ${rankCls}">${idx + 1}</div>
+          <div class="rank-name">${name}</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${barWidth}%;"></div>
+          </div>
+          <div class="rank-count">${count.toLocaleString()} 次</div>
+        </div>`;
+    });
+
+    $('#ranking_list').html(html);
+  }
+
+  // ── 長條圖 ──────────────────────────────────────────────────────────
+  let barChart = null;
+  function renderChart(chart_data) {
+    const ctx = document.getElementById('mychart').getContext('2d');
+    if (barChart) barChart.destroy();
+
+    // 隨機配色（對應 base.html 的 accent 藍色系）
+    const colors = chart_data.values.map(() => {
+      const r = Math.floor(50  + Math.random() * 60);
+      const g = Math.floor(120 + Math.random() * 60);
+      const b = Math.floor(180 + Math.random() * 60);
+      return `rgba(${r},${g},${b},0.75)`;
+    });
+
+    barChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels  : chart_data.labels,
+        datasets: [{
+          label          : chart_data.category,
+          data           : chart_data.values,
+          backgroundColor: colors,
+          borderColor    : colors,
+          borderWidth    : 0,
+          borderRadius   : 4,
+        }]
+      },
+      options: {
+        responsive: true,
+        legend: { display: false },
+        scales: {
+          xAxes: [{
+            ticks    : { fontColor: '#7a8fa3', fontSize: 12 },
+            gridLines: { display: false }
+          }],
+          yAxes: [{
+            ticks    : { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 12 },
+            gridLines: { color: 'rgba(255,255,255,0.06)' },
+            scaleLabel: { display: true, labelString: '出現次數', fontColor: '#7a8fa3' }
+          }]
+        }
+      }
+    });
+  }
+
+  // ── 頁面載入自動查詢 ────────────────────────────────────────────────
+  callAjax();
+
+}); // ready
+</script>
+{% endblock %}

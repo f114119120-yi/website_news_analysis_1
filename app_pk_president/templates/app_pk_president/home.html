@@ -1,0 +1,347 @@
+{% extends 'base.html' %}
+{% block title %}美中台總統聲量觀測站{% endblock %}
+
+{% block extra_css %}
+<style>
+  .candidate-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    transition: border-color .18s, background .18s;
+  }
+  .candidate-card:hover {
+    border-color: rgba(55,138,221,.3);
+    background: rgba(55,138,221,.04);
+  }
+
+  .cand-rank {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700; flex-shrink: 0; /* ↑ 18→20 */
+  }
+  .rank-1 { background: #FAC775; color: #412402; }
+  .rank-2 { background: #D3D1C7; color: #2C2C2A; }
+  .rank-3 { background: #F0997B; color: #4A1B0C; }
+
+  /* 大頭照 */
+  .cand-photo {
+    width: 90px;   /* ↑ 64→90 */
+    height: 90px;  /* ↑ 64→90 */
+    border-radius: 50%;
+    object-fit: cover; flex-shrink: 0;
+    border: 2px solid var(--border);
+  }
+  .cand-photo-placeholder {
+    width: 90px;   /* ↑ 64→90 */
+    height: 90px;  /* ↑ 64→90 */
+    border-radius: 50%;
+    background: rgba(255,255,255,.08);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; flex-shrink: 0;
+    border: 2px solid var(--border);
+  }
+
+  .cand-info { flex: 1; min-width: 0; }
+
+  /* 候選人名字 28px */
+  .cand-name {
+    font-size: 28px; font-weight: 600; color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  /* 聲量/出現次數 24px */
+  .cand-stats {
+    font-size: 24px; color: var(--muted);
+    display: flex; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 6px;
+  }
+  .cand-stat-val { color: var(--text); font-weight: 500; }
+
+  .senti-bar {
+    display: flex; height: 8px; border-radius: 4px; overflow: hidden; /* ↑ 6→8px 更粗 */
+    gap: 1px; margin-top: 6px;
+  }
+  .senti-pos { background: var(--accent); }
+  .senti-neu { background: var(--muted); }
+  .senti-neg { background: var(--accent3); }
+
+  /* 情緒標籤 20px */
+  .senti-labels {
+    display: flex; gap: 12px; margin-top: 5px;
+    font-size: 20px;
+  }
+  .senti-label { display: flex; align-items: center; gap: 4px; }
+  .senti-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .vol-bar-track {
+    flex: 1; height: 8px; background: rgba(255,255,255,.07); /* ↑ 6→8px 更粗 */
+    border-radius: 4px; overflow: hidden; align-self: center;
+  }
+  .vol-bar-fill {
+    height: 100%; border-radius: 4px; transition: width .6s ease;
+  }
+
+  /* 篇數文字 20px */
+  .vol-count {
+    font-size: 20px; color: var(--muted); min-width: 52px; text-align: right;
+    white-space: nowrap;
+  }
+
+  /* 說明文字 20px */
+  .section-desc {
+    font-size: 20px; color: var(--muted); line-height: 1.6; margin-bottom: 1rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <div class="col-12">
+    <h1 class="page-heading">美中台總統聲量觀測站</h1>
+    <p class="page-subheading">川普、習近平、賴清德 — 媒體聲量即時大 PK</p>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="form-label-dark mb-0">網路聲量排行榜</span>
+        <span class="form-text-dark mb-0">資料週期：最近 4 周</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-3">
+        <p class="section-desc">
+          聲量 = 新聞報導提及的文章篇數，聲量越高代表媒體能見度越高。<br>
+          情緒條顯示正面（藍）、中立（灰）、負面（橘紅）報導的佔比。
+        </p>
+        <div id="leaderboardDisplay" class="d-flex flex-column gap-3">
+          <div class="empty-hint" style="color:var(--muted);font-size:20px;text-align:center;padding:2rem 0;">
+            <span class="spinner-grow spinner-grow-sm me-2"></span>載入中...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7 d-flex flex-column gap-4">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">各類別新聞聲量分布</span>
+      </div>
+      <div class="card-body">
+        <p class="section-desc">在哪一類別的新聞中被報導最多篇？</p>
+        <canvas id="pkBarChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">聲量時間趨勢比較</span>
+      </div>
+      <div class="card-body">
+        <p class="section-desc">每日報導篇數變化 — 在哪個時間點被新聞報導最多？</p>
+        <canvas id="pkLineChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.13.0/moment.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+
+<script>
+let barChartInstance  = null;
+let lineChartInstance = null;
+
+const TICK_COLOR = '#b0bec5';   /* ↑ 更亮，原本 #7a8fa3 */
+const GRID_COLOR = 'rgba(255,255,255,0.1)';  /* ↑ 更明顯，原本 0.06 */
+
+Chart.defaults.global.defaultFontColor = TICK_COLOR;
+Chart.defaults.global.defaultFontSize  = 14;  /* ↑ 13→14 */
+
+$(document).ready(function () {
+  callAjax();
+});
+
+function callAjax() {
+  $.ajax({
+    type : 'POST',
+    url  : 'api_get_pk_president_data/',
+    data : {},
+    success: function (received) {
+      const list_pkNames               = received['list_pkNames'];
+      const list_photos                = received['list_photos'];
+      const list_colors                = received['list_colors'];
+      const list_freq_news_category    = received['list_freq_news_category'];
+      const list_categories            = received['list_category'];
+      const list_sentiInfo             = received['list_sentiInfo'];
+      const list_total_articles        = received['list_total_articles'];
+      const list_total_frequency       = received['list_total_frequency'];
+      const list_freq_daily_line_chart = received['list_freq_daily_line_chart'];
+
+      displayLeaderboard(
+        list_pkNames, list_sentiInfo, list_photos,
+        list_freq_news_category, list_total_articles,
+        list_total_frequency, list_colors
+      );
+      drawBarChart(list_pkNames, list_freq_news_category, list_colors, list_categories);
+      drawLineChart(list_pkNames, list_freq_daily_line_chart, list_colors);
+    },
+    error: function () {
+      $('#leaderboardDisplay').html(
+        '<p style="color:var(--accent3);font-size:20px;">⚠ 資料載入失敗，請重新整理頁面。</p>'
+      );
+    }
+  });
+}
+
+function displayLeaderboard(
+  list_pkNames, list_sentiInfo, list_photos,
+  list_freq_news_category, list_total_articles,
+  list_total_frequency, list_colors
+) {
+  const maxArticles = Math.max(...list_total_articles) || 1;
+  const rankClasses = ['rank-1', 'rank-2', 'rank-3'];
+  let html = '';
+
+  for (let i = 0; i < list_pkNames.length; i++) {
+    const senti    = list_sentiInfo[i];
+    const posP     = senti[0] || 0;
+    const neuP     = senti[1] || 0;
+    const negP     = senti[2] || 0;
+    const barWidth = ((list_total_articles[i] / maxArticles) * 100).toFixed(1);
+
+    const photoHTML = list_photos[i]
+      ? `<img class="cand-photo" src="${list_photos[i]}" alt="${list_pkNames[i]}">`
+      : `<div class="cand-photo-placeholder">👤</div>`;
+
+    html += `
+      <div class="candidate-card">
+        <div class="cand-rank ${rankClasses[i]}">${i + 1}</div>
+        ${photoHTML}
+        <div class="cand-info">
+          <div class="cand-name">${list_pkNames[i]}</div>
+          <div class="cand-stats">
+            <span>聲量 <span class="cand-stat-val">${list_total_articles[i].toLocaleString()} 篇</span></span>
+            <span>出現 <span class="cand-stat-val">${list_total_frequency[i].toLocaleString()} 次</span></span>
+          </div>
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <div class="vol-bar-track">
+              <div class="vol-bar-fill" style="width:${barWidth}%; background:${list_colors[i]};"></div>
+            </div>
+          </div>
+          <div class="senti-bar">
+            <div class="senti-pos" style="flex:${posP};"></div>
+            <div class="senti-neu" style="flex:${neuP};"></div>
+            <div class="senti-neg" style="flex:${negP};"></div>
+          </div>
+          <div class="senti-labels">
+            <span class="senti-label">
+              <span class="senti-dot" style="background:var(--accent)"></span>
+              正面 ${posP}%
+            </span>
+            <span class="senti-label">
+              <span class="senti-dot" style="background:var(--muted)"></span>
+              中立 ${neuP}%
+            </span>
+            <span class="senti-label">
+              <span class="senti-dot" style="background:var(--accent3)"></span>
+              負面 ${negP}%
+            </span>
+          </div>
+        </div>
+      </div>`;
+  }
+  $('#leaderboardDisplay').html(html);
+}
+
+function drawBarChart(list_pkNames, list_freq_news_category, list_colors, list_categories) {
+  const ctx = document.getElementById('pkBarChart').getContext('2d');
+  if (barChartInstance) barChartInstance.destroy();
+
+  const datasets = list_pkNames.map(function (name, i) {
+    return {
+      label           : name,
+      backgroundColor : list_colors[i],
+      data            : list_freq_news_category[i],
+      borderWidth     : 0,
+      borderRadius    : 4,
+    };
+  });
+
+  barChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: { labels: list_categories, datasets: datasets },
+    options: {
+      responsive: true,
+      legend: {
+        display: true,
+        labels : { fontColor: '#e8edf2', fontSize: 14 }  /* ↑ 12→14 */
+      },
+      scales: {
+        xAxes: [{
+          ticks    : { fontColor: TICK_COLOR, fontSize: 13 },  /* ↑ 11→13 */
+          gridLines: { display: false }
+        }],
+        yAxes: [{
+          ticks    : { beginAtZero: true, fontColor: TICK_COLOR, fontSize: 13 },
+          gridLines: { color: GRID_COLOR, zeroLineColor: 'rgba(255,255,255,.15)' },
+          scaleLabel: { display: true, labelString: '篇數', fontColor: TICK_COLOR, fontSize: 13 }
+        }]
+      }
+    }
+  });
+}
+
+function drawLineChart(list_pkNames, list_freq_daily_line_chart, list_colors) {
+  const ctx = document.getElementById('pkLineChart').getContext('2d');
+  if (lineChartInstance) lineChartInstance.destroy();
+
+  const datasets = list_pkNames.map(function (name, i) {
+    return {
+      label               : name,
+      borderColor         : list_colors[i],
+      backgroundColor     : 'transparent',   /* ↑ 移除填充，線條更清晰 */
+      pointBackgroundColor: list_colors[i],
+      pointBorderColor    : '#fff',          /* ↑ 新增：點加白色外框更醒目 */
+      pointBorderWidth    : 1,               /* ↑ 新增 */
+      pointRadius         : 4,               /* ↑ 3→4 點更大 */
+      pointHoverRadius    : 7,               /* ↑ 新增：hover 時更大 */
+      borderWidth         : 2.5,             /* ↑ 2→2.5 線條更粗 */
+      fill                : false,
+      data                : list_freq_daily_line_chart[i],
+    };
+  });
+
+  lineChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: { datasets: datasets },
+    options: {
+      responsive: true,
+      legend: {
+        display: true,
+        labels : { fontColor: '#e8edf2', fontSize: 14 }  /* ↑ 12→14 */
+      },
+      scales: {
+        xAxes: [{
+          type     : 'time',
+          time     : { unit: 'day', displayFormats: { day: 'MM/DD' } },
+          ticks    : { fontColor: TICK_COLOR, fontSize: 13 },  /* ↑ 11→13 */
+          gridLines: { display: true, color: GRID_COLOR }      /* ↑ 改為顯示，幫助閱讀 */
+        }],
+        yAxes: [{
+          ticks    : { beginAtZero: true, fontColor: TICK_COLOR, fontSize: 13 },
+          gridLines: { color: GRID_COLOR, zeroLineColor: 'rgba(255,255,255,.15)' },
+          scaleLabel: { display: true, labelString: '篇數', fontColor: TICK_COLOR, fontSize: 13 }
+        }]
+      }
+    }
+  });
+}
+</script>
+{% endblock %}

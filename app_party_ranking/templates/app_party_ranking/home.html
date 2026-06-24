@@ -1,0 +1,318 @@
+{% extends 'base.html' %}
+
+{% block title %}政黨聲量排行榜{% endblock %}
+
+{% block extra_css %}
+<style>
+  /* ── 沿用 base.html 變數 ── */
+
+  /* 排行榜列 */
+  .rank-item {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 6px;
+    border-radius: 8px;
+    transition: background .15s;
+  }
+  .rank-item:hover { background: rgba(255,255,255,.04); }
+
+  .rank-badge {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; flex-shrink: 0;
+  }
+  .rank-1 { background: #FAC775; color: #412402; }
+  .rank-2 { background: #D3D1C7; color: #2C2C2A; }
+  .rank-3 { background: #F0997B; color: #4A1B0C; }
+  .rank-n { background: rgba(255,255,255,.1); color: var(--muted); }
+
+  .party-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  }
+  .party-name  { font-size: 15px; color: var(--text); min-width: 72px; }
+  .bar-track   { flex: 1; height: 6px; background: rgba(255,255,255,.07); border-radius: 3px; overflow: hidden; }
+  .bar-fill    { height: 100%; border-radius: 3px; transition: width .6s ease; }
+  .party-count { font-size: 14px; color: var(--muted); min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* 空白提示 */
+  .empty-hint { color: var(--muted); font-size: 14px; padding: 1.5rem 0; text-align: center; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <!-- ══ 標題 ══ -->
+  <div class="col-12">
+    <h1 class="page-heading">政黨聲量排行榜</h1>
+    <p class="page-subheading">統計各政黨在新聞報導中的曝光頻次，觀察聲量消長趨勢</p>
+  </div>
+
+  <!-- ══ 左欄：篩選條件 ══ -->
+  <div class="col-lg-3">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">篩選條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <div>
+          <label class="form-label-dark">新聞類別</label>
+          <div class="pill-group" id="cate-group">
+            <button class="pill-btn active" data-val="全部">全部</button>
+            <button class="pill-btn" data-val="政治">政治</button>
+            <button class="pill-btn" data-val="國際">國際</button>
+            <button class="pill-btn" data-val="社會">社會</button>
+            <button class="pill-btn" data-val="產經">產經</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">分析時間（最近幾周）</label>
+          <div class="pill-group" id="wk-group">
+            <button class="pill-btn"        data-val="1">1</button>
+            <button class="pill-btn active" data-val="2">2</button>
+            <button class="pill-btn"        data-val="3">3</button>
+            <button class="pill-btn"        data-val="4">4</button>
+            <button class="pill-btn"        data-val="6">6</button>
+            <button class="pill-btn"        data-val="8">8</button>
+            <button class="pill-btn"        data-val="12">12</button>
+          </div>
+          <div class="form-text-dark">以最新資料時間為準，往前推算</div>
+        </div>
+
+        <hr class="dark-divider">
+        <button type="button" id="btn_ok" class="btn-accent">查詢聲量排行</button>
+
+        <!-- 資料說明 -->
+        <div class="form-text-dark" style="line-height:1.65;">
+          <strong style="color:var(--text);">分析政黨：</strong><br>
+          民進黨、國民黨、民眾黨、<br>
+          時代力量、台灣基進、親民黨
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ 右欄：結果 ══ -->
+  <div class="col-lg-9 d-flex flex-column gap-4">
+
+    <!-- 排行榜 -->
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="form-label-dark mb-0">聲量排行榜</span>
+        <span id="query_meta" class="form-text-dark mb-0"></span>
+      </div>
+      <div class="card-body">
+        <div id="ranking_list">
+          <p class="empty-hint">請點擊「查詢聲量排行」載入資料</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 時間折線圖 + 圓餅圖 並排 -->
+    <div class="row g-4">
+
+      <div class="col-lg-8">
+        <div class="card h-100">
+          <div class="card-header">
+            <span class="form-label-dark mb-0">各政黨聲量時間趨勢</span>
+          </div>
+          <div class="card-body">
+            <div class="form-text-dark mb-2">每日報導篇數變化</div>
+            <canvas id="time_line_chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-header">
+            <span class="form-label-dark mb-0">聲量佔比</span>
+          </div>
+          <div class="card-body d-flex flex-column align-items-center justify-content-center">
+            <div style="position:relative; width:100%; aspect-ratio:1/1;">
+              <canvas id="pie_chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /row charts -->
+
+  </div><!-- /col-lg-9 -->
+</div><!-- /row -->
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.13.0/moment.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+
+<script>
+$(document).ready(function () {
+
+  // ── Pill 單選切換 ───────────────────────────────────────────────────
+  ['cate-group', 'wk-group'].forEach(function (id) {
+    $('#' + id).on('click', '.pill-btn', function () {
+      $('#' + id + ' .pill-btn').removeClass('active');
+      $(this).addClass('active');
+    });
+  });
+
+  function getPillVal(groupId) {
+    return $('#' + groupId + ' .pill-btn.active').data('val');
+  }
+
+  // ── 按鈕事件 ────────────────────────────────────────────────────────
+  $('#btn_ok').on('click', function () {
+    const weeks = getPillVal('wk-group');
+    const cate  = getPillVal('cate-group');
+
+    $('#ranking_list').html('<p class="empty-hint"><span class="spinner-grow spinner-grow-sm me-2"></span>查詢中，請稍候...</p>');
+    $('#query_meta').text('');
+
+    $.ajax({
+      type : 'POST',
+      url  : 'api_get_party_ranking/',
+      data : {
+        weeks               : weeks,
+        cate                : cate,
+        csrfmiddlewaretoken : '{{ csrf_token }}',
+      },
+      success: function (res) {
+        if (res.error) {
+          $('#ranking_list').html(`<p class="empty-hint" style="color:var(--accent3);">⚠ ${res.error}</p>`);
+          return;
+        }
+
+        $('#query_meta').text(`近 ${weeks} 週 ／ ${cate}`);
+
+        renderRanking(res.ranking);
+        renderLineChart(res.time_series, res.ranking);
+        renderPieChart(res.pie);
+      },
+      error: function () {
+        $('#ranking_list').html('<p class="empty-hint" style="color:var(--accent3);">⚠ 伺服器發生異常，請稍後再試。</p>');
+      }
+    });
+  });
+
+  // ── 排行榜渲染 ──────────────────────────────────────────────────────
+  function renderRanking(ranking) {
+    if (!ranking || ranking.length === 0) {
+      $('#ranking_list').html('<p class="empty-hint">查無資料</p>');
+      return;
+    }
+
+    const maxCount = Math.max(...ranking.map(p => p.count)) || 1;
+    let html = '';
+
+    ranking.forEach(function (party, idx) {
+      const rankClass = idx === 0 ? 'rank-1'
+                      : idx === 1 ? 'rank-2'
+                      : idx === 2 ? 'rank-3'
+                      : 'rank-n';
+      const barWidth  = ((party.count / maxCount) * 100).toFixed(1);
+
+      html += `
+        <div class="rank-item">
+          <div class="rank-badge ${rankClass}">${idx + 1}</div>
+          <div class="party-dot" style="background:${party.color};"></div>
+          <div class="party-name">${party.name}</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${barWidth}%; background:${party.color};"></div>
+          </div>
+          <div class="party-count">${party.count.toLocaleString()} 篇</div>
+        </div>`;
+    });
+
+    $('#ranking_list').html(html);
+  }
+
+  // ── 時間折線圖 ──────────────────────────────────────────────────────
+  let lineChart = null;
+  function renderLineChart(timeSeries, ranking) {
+    const ctx = document.getElementById('time_line_chart').getContext('2d');
+    if (lineChart) lineChart.destroy();
+
+    const datasets = ranking.map(function (party) {
+      return {
+        label           : party.name,
+        data            : timeSeries[party.name] || [],
+        borderColor     : party.color,
+        backgroundColor : party.color + '22',
+        pointBackgroundColor: party.color,
+        pointRadius     : 3,
+        borderWidth     : 2,
+        fill            : false,
+      };
+    });
+
+    lineChart = new Chart(ctx, {
+      type: 'line',
+      data: { datasets: datasets },
+      options: {
+        responsive: true,
+        legend: {
+          display: true,
+          labels: { fontColor: '#e8edf2', fontSize: 12 }
+        },
+        scales: {
+          xAxes: [{
+            type: 'time',
+            time: { unit: 'day', displayFormats: { day: 'MM/DD' } },
+            ticks: { fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { display: false }
+          }],
+          yAxes: [{
+            ticks: { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 11 },
+            scaleLabel: { display: true, labelString: '篇數', fontColor: '#7a8fa3' },
+            gridLines: { color: 'rgba(255,255,255,0.06)' }
+          }]
+        }
+      }
+    });
+  }
+
+  // ── 圓餅圖 ─────────────────────────────────────────────────────────
+  let pieChart = null;
+  function renderPieChart(pie) {
+    const ctx = document.getElementById('pie_chart').getContext('2d');
+    if (pieChart) pieChart.destroy();
+
+    // 過濾掉 count=0 的政黨，避免圓餅圖全灰
+    const filtered = pie.filter(p => p.count > 0);
+
+    if (filtered.length === 0) {
+      return;
+    }
+
+    pieChart = new Chart(ctx, {
+      type: 'pie',
+      data: {
+        labels: filtered.map(p => p.name),
+        datasets: [{
+          data            : filtered.map(p => p.count),
+          backgroundColor : filtered.map(p => p.color + 'CC'),
+          borderColor     : 'rgba(255,255,255,0.06)',
+          borderWidth     : 2,
+        }]
+      },
+      options: {
+        responsive        : true,
+        maintainAspectRatio: true,
+        legend: {
+          display  : true,
+          position : 'bottom',
+          labels   : { fontColor: '#e8edf2', fontSize: 12, padding: 12 }
+        }
+      }
+    });
+  }
+
+  // ── 頁面載入自動查詢 ────────────────────────────────────────────────
+  $('#btn_ok').trigger('click');
+
+}); // ready
+</script>
+{% endblock %}

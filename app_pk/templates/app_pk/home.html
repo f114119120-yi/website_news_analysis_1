@@ -1,0 +1,456 @@
+{% extends 'base.html' %}
+
+{% block title %}輿情分析平台 - 關鍵詞聲量 PK{% endblock %}
+
+{% block extra_css %}
+<style>
+  /* PK 頁面專用樣式 */
+
+  /* 雙欄對戰輸入區 */
+  .pk-vs-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    align-items: center;
+  }
+  .pk-vs-badge {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* 勝負指示器 */
+  .pk-winner-bar {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(to right,
+      var(--pk-a, #378ADD) 0%,
+      var(--pk-a, #378ADD) var(--pct-a, 50%),
+      rgba(255,255,255,0.08) var(--pct-a, 50%),
+      rgba(255,255,255,0.08) calc(100% - var(--pct-b, 50%)),
+      var(--pk-b, #D85A30) calc(100% - var(--pct-b, 50%)),
+      var(--pk-b, #D85A30) 100%
+    );
+    margin: 8px 0;
+    transition: background 0.6s ease;
+  }
+  .pk-score-row {
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .pk-score {
+    font-size: 28px; font-weight: 700; line-height: 1;
+    transition: color 0.3s;
+  }
+  .pk-score.lead { filter: brightness(1.15); }
+  .pk-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  /* 統計對比卡片 */
+  .stat-compare-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .stat-compare-grid .val-a { text-align: right; font-size: 14px; font-weight: 600; color: #378ADD; }
+  .stat-compare-grid .val-b { text-align: left;  font-size: 14px; font-weight: 600; color: #D85A30; }
+  .stat-compare-grid .label { text-align: center; font-size: 11px; color: var(--muted); }
+
+  /* 每日勝負表格 */
+  .daily-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .daily-table th {
+    color: var(--muted); font-weight: 500; padding: 6px 8px;
+    border-bottom: 1px solid var(--border); text-align: center;
+  }
+  .daily-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.04); text-align: center; }
+  .daily-table td.date-col { color: var(--muted); font-size: 11px; }
+  .daily-table td.win-a { color: #378ADD; font-weight: 600; }
+  .daily-table td.win-b { color: #D85A30; font-weight: 600; }
+  .daily-table td.tie   { color: var(--muted); }
+  .daily-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .win-dot {
+    display: inline-block; width: 7px; height: 7px;
+    border-radius: 50%; margin-right: 4px; vertical-align: middle;
+  }
+
+  @media (max-width: 768px) {
+    .pk-vs-grid { grid-template-columns: 1fr; }
+    .pk-vs-badge { display: none; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <!-- 頁面標題 -->
+  <div class="col-12">
+    <h1 class="page-heading">關鍵詞聲量 PK</h1>
+    <p class="page-subheading">輸入兩個關鍵詞，並排比較聲量趨勢、總聲量與每日勝負</p>
+  </div>
+
+  <!-- 查詢條件 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">設定比較條件</span>
+      </div>
+      <div class="card-body">
+        <div class="row g-3 align-items-end">
+
+          <!-- 關鍵詞 A / VS / 關鍵詞 B -->
+          <div class="col-12">
+            <label class="form-label-dark">比較關鍵詞</label>
+            <div class="pk-vs-grid">
+              <div>
+                <input id="kw_a" value="烏克蘭" class="form-input-dark"
+                       placeholder="關鍵詞 A" style="border-left: 2px solid #378ADD !important;" />
+              </div>
+              <div class="pk-vs-badge">VS</div>
+              <div>
+                <input id="kw_b" value="俄羅斯" class="form-input-dark"
+                       placeholder="關鍵詞 B" style="border-left: 2px solid #D85A30 !important;" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 新聞類別 + 週數 -->
+          <div class="col-lg-6">
+            <label class="form-label-dark">新聞類別</label>
+            <div class="pill-group" id="pk-cate">
+              <button class="pill-btn active" data-val="全部">全部</button>
+              <button class="pill-btn" data-val="政治">政治</button>
+              <button class="pill-btn" data-val="國際">國際</button>
+              <button class="pill-btn" data-val="公共政策">公共政策</button>
+              <button class="pill-btn" data-val="醫療健康">醫療健康</button>
+              <button class="pill-btn" data-val="藝文">藝文</button>
+            </div>
+          </div>
+
+          <div class="col-lg-4">
+            <label class="form-label-dark">分析週數</label>
+            <div class="pill-group" id="pk-wk">
+              <button class="pill-btn" data-val="1">1 週</button>
+              <button class="pill-btn active" data-val="2">2 週</button>
+              <button class="pill-btn" data-val="4">4 週</button>
+              <button class="pill-btn" data-val="8">8 週</button>
+              <button class="pill-btn" data-val="12">12 週</button>
+            </div>
+          </div>
+
+          <div class="col-lg-2">
+            <button type="button" id="pk_btn" class="btn-accent">開始 PK</button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 勝負儀表板 -->
+  <div class="col-12" id="pk-result" style="display:none;">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">總聲量比較</span>
+      </div>
+      <div class="card-body">
+        <!-- 分數列 -->
+        <div class="pk-score-row mb-2">
+          <div>
+            <div class="pk-score" id="score-a" style="color:#378ADD;">—</div>
+            <div class="pk-label" id="label-a">關鍵詞 A</div>
+          </div>
+          <div id="winner-badge" style="
+            font-size:12px; font-weight:600; color:var(--muted);
+            padding:4px 16px; border-radius:999px;
+            border:1px solid var(--border);
+            background:rgba(255,255,255,0.04);">—</div>
+          <div style="text-align:right;">
+            <div class="pk-score" id="score-b" style="color:#D85A30;">—</div>
+            <div class="pk-label" id="label-b" style="text-align:right;">關鍵詞 B</div>
+          </div>
+        </div>
+        <!-- 聲量條 -->
+        <div class="pk-winner-bar" id="pk-bar"></div>
+        <!-- 比例文字 -->
+        <div class="d-flex justify-content-between" style="font-size:11px; color:var(--muted);">
+          <span id="pct-a-text">50%</span>
+          <span id="pct-b-text">50%</span>
+        </div>
+
+        <hr class="dark-divider">
+
+        <!-- 統計指標對比 -->
+        <div class="stat-compare-grid">
+          <div class="val-a" id="cmp-total-a">—</div>
+          <div class="label">總提及次數</div>
+          <div class="val-b" id="cmp-total-b">—</div>
+        </div>
+        <div class="stat-compare-grid">
+          <div class="val-a" id="cmp-articles-a">—</div>
+          <div class="label">相關報導篇數</div>
+          <div class="val-b" id="cmp-articles-b">—</div>
+        </div>
+        <div class="stat-compare-grid">
+          <div class="val-a" id="cmp-peak-a">—</div>
+          <div class="label">單日最高聲量</div>
+          <div class="val-b" id="cmp-peak-b">—</div>
+        </div>
+        <div class="stat-compare-grid">
+          <div class="val-a" id="cmp-wins-a">—</div>
+          <div class="label">日勝場數</div>
+          <div class="val-b" id="cmp-wins-b">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 並排折線圖 -->
+  <div class="col-12" id="pk-chart-section" style="display:none;">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">聲量趨勢對比</span>
+        <div class="d-flex align-items-center gap-3" style="font-size:11px;">
+          <span style="color:#378ADD;">
+            <span style="display:inline-block;width:20px;height:2px;background:#378ADD;vertical-align:middle;margin-right:4px;"></span>
+            <span id="legend-a">A</span>
+          </span>
+          <span style="color:#D85A30;">
+            <span style="display:inline-block;width:20px;height:2px;background:#D85A30;vertical-align:middle;margin-right:4px;"></span>
+            <span id="legend-b">B</span>
+          </span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap" style="height:260px;">
+          <canvas id="pk_line_chart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 每日勝負表 -->
+  <div class="col-12" id="pk-daily-section" style="display:none;">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">每日勝負紀錄</span>
+      </div>
+      <div class="card-body" style="overflow-x:auto;">
+        <table class="daily-table">
+          <thead>
+            <tr>
+              <th style="text-align:left;">日期</th>
+              <th><span style="color:#378ADD;" id="th-a">A</span></th>
+              <th><span style="color:#D85A30;" id="th-b">B</span></th>
+              <th>當日勝方</th>
+            </tr>
+          </thead>
+          <tbody id="daily-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.13.0/moment.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+<script>
+  let pk_chart = null;
+
+  /* ----------------------------------------------------------------
+     後端整合說明：
+     實作 POST /pk/api_get_pk/
+     接收：kw_a, kw_b, cate, weeks, csrfmiddlewaretoken
+     回傳：{
+       kw_a, kw_b,
+       time_freq_a: [{x:'YYYY-MM-DD', y:N}, ...],
+       time_freq_b: [{x:'YYYY-MM-DD', y:N}, ...],
+       total_a, total_b,
+       articles_a, articles_b,
+     }
+     前端會自行計算 peak、wins、每日勝負。
+     若後端尚未完成，下方 mock_pk_data() 提供示意資料。
+  ---------------------------------------------------------------- */
+  function mock_pk_data(kw_a, kw_b, weeks) {
+    const days = weeks * 7;
+    const today = moment();
+    const data_a = [], data_b = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = today.clone().subtract(i, 'days').format('YYYY-MM-DD');
+      data_a.push({ x: d, y: Math.floor(Math.random() * 80 + 10) });
+      data_b.push({ x: d, y: Math.floor(Math.random() * 80 + 10) });
+    }
+    const total_a = data_a.reduce(function (s, p) { return s + p.y; }, 0);
+    const total_b = data_b.reduce(function (s, p) { return s + p.y; }, 0);
+    return {
+      kw_a: kw_a, kw_b: kw_b,
+      time_freq_a: data_a, time_freq_b: data_b,
+      total_a: total_a, total_b: total_b,
+      articles_a: Math.floor(total_a * 0.65), articles_b: Math.floor(total_b * 0.65)
+    };
+  }
+
+  /* ---- Pill 單選 ---- */
+  ['pk-cate', 'pk-wk'].forEach(function (id) {
+    $('#' + id).on('click', '.pill-btn', function () {
+      $('#' + id + ' .pill-btn').removeClass('active');
+      $(this).addClass('active');
+    });
+  });
+
+  $('#pk_btn').on('click', call_pk);
+
+  /* ---- AJAX ---- */
+  function call_pk() {
+    const kw_a  = $('#kw_a').val().trim();
+    const kw_b  = $('#kw_b').val().trim();
+    const cate  = $('#pk-cate .pill-btn.active').data('val');
+    const weeks = parseInt($('#pk-wk .pill-btn.active').data('val'));
+
+    if (!kw_a || !kw_b) { alert('請分別輸入兩個關鍵詞！'); return; }
+    if (kw_a === kw_b)  { alert('兩個關鍵詞不能相同！'); return; }
+
+    $.ajax({
+      type: 'POST',
+      url: '/pk/api_get_pk/',
+      data: { kw_a: kw_a, kw_b: kw_b, cate: cate, weeks: weeks,
+              csrfmiddlewaretoken: '{{ csrf_token }}' },
+      success: function (received) {
+        if (received.error) { alert('API 錯誤：' + received.error); return; }
+        render_pk(received);
+      },
+      error: function () {
+        /* 後端尚未完成時，改用 mock 資料展示介面 */
+        render_pk(mock_pk_data(kw_a, kw_b, weeks));
+      }
+    });
+  }
+
+  /* ---- 渲染全部 PK 區塊 ---- */
+  function render_pk(d) {
+    const kw_a = d.kw_a, kw_b = d.kw_b;
+    const fa   = d.time_freq_a, fb = d.time_freq_b;
+
+    /* 計算額外指標 */
+    const peak_a = fa.length ? Math.max.apply(null, fa.map(function (p) { return p.y; })) : 0;
+    const peak_b = fb.length ? Math.max.apply(null, fb.map(function (p) { return p.y; })) : 0;
+    let wins_a = 0, wins_b = 0, ties = 0;
+    const daily_rows = [];
+    fa.forEach(function (pa, i) {
+      const pb = fb[i] || { x: pa.x, y: 0 };
+      let winner;
+      if (pa.y > pb.y)      { wins_a++; winner = 'a'; }
+      else if (pb.y > pa.y) { wins_b++; winner = 'b'; }
+      else                  { ties++;   winner = 'tie'; }
+      daily_rows.push({ date: pa.x, va: pa.y, vb: pb.y, winner: winner });
+    });
+
+    /* 勝負儀表板 */
+    const total_a = d.total_a, total_b = d.total_b;
+    const total   = total_a + total_b || 1;
+    const pct_a   = Math.round(total_a / total * 100);
+    const pct_b   = 100 - pct_a;
+
+    $('#label-a').text(kw_a); $('#label-b').text(kw_b);
+    $('#score-a').text(total_a.toLocaleString());
+    $('#score-b').text(total_b.toLocaleString());
+    $('#pct-a-text').text(pct_a + '%');
+    $('#pct-b-text').text(pct_b + '%');
+
+    /* CSS 變數驅動的聲量條 */
+    const bar = document.getElementById('pk-bar');
+    bar.style.setProperty('--pct-a', pct_a + '%');
+    bar.style.setProperty('--pct-b', pct_b + '%');
+
+    /* 勝方標籤 */
+    const $wb = $('#winner-badge');
+    if (total_a > total_b) {
+      $wb.text(kw_a + ' 領先').css({ color: '#378ADD', borderColor: 'rgba(55,138,221,0.3)', background: 'rgba(55,138,221,0.08)' });
+      $('#score-a').addClass('lead'); $('#score-b').removeClass('lead');
+    } else if (total_b > total_a) {
+      $wb.text(kw_b + ' 領先').css({ color: '#D85A30', borderColor: 'rgba(216,90,48,0.3)', background: 'rgba(216,90,48,0.08)' });
+      $('#score-b').addClass('lead'); $('#score-a').removeClass('lead');
+    } else {
+      $wb.text('平手').css({ color: 'var(--muted)', borderColor: 'var(--border)', background: 'rgba(255,255,255,0.04)' });
+      $('#score-a, #score-b').removeClass('lead');
+    }
+
+    /* 統計指標 */
+    $('#cmp-total-a').text(total_a.toLocaleString());
+    $('#cmp-total-b').text(total_b.toLocaleString());
+    $('#cmp-articles-a').text((d.articles_a || '—').toLocaleString());
+    $('#cmp-articles-b').text((d.articles_b || '—').toLocaleString());
+    $('#cmp-peak-a').text(peak_a.toLocaleString());
+    $('#cmp-peak-b').text(peak_b.toLocaleString());
+    $('#cmp-wins-a').text(wins_a + ' 天');
+    $('#cmp-wins-b').text(wins_b + ' 天');
+
+    $('#pk-result').show();
+
+    /* 折線圖 */
+    $('#legend-a').text(kw_a); $('#legend-b').text(kw_b);
+    const ctx = document.getElementById('pk_line_chart').getContext('2d');
+    if (pk_chart) pk_chart.destroy();
+    pk_chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        datasets: [
+          {
+            label: kw_a, data: fa,
+            borderColor: '#378ADD', backgroundColor: 'rgba(55,138,221,0.07)',
+            borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: '#378ADD', fill: true
+          },
+          {
+            label: kw_b, data: fb,
+            borderColor: '#D85A30', backgroundColor: 'rgba(216,90,48,0.07)',
+            borderWidth: 2, pointRadius: 2.5, pointBackgroundColor: '#D85A30', fill: true
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        legend: { display: false },
+        scales: {
+          xAxes: [{
+            type: 'time',
+            time: { unit: 'day', displayFormats: { day: 'MM/DD' } },
+            ticks: { fontColor: '#7a8fa3', fontSize: 11 }, gridLines: { display: false }
+          }],
+          yAxes: [{
+            ticks: { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { color: 'rgba(255,255,255,0.06)', zeroLineColor: 'rgba(255,255,255,0.1)' }
+          }]
+        }
+      }
+    });
+    $('#pk-chart-section').show();
+
+    /* 每日勝負表 */
+    $('#th-a').text(kw_a); $('#th-b').text(kw_b);
+    const $tbody = $('#daily-tbody').empty();
+    daily_rows.slice().reverse().forEach(function (row) {
+      let winner_html;
+      if      (row.winner === 'a')   winner_html = '<span class="win-dot" style="background:#378ADD;"></span>' + kw_a;
+      else if (row.winner === 'b')   winner_html = '<span class="win-dot" style="background:#D85A30;"></span>' + kw_b;
+      else                           winner_html = '—';
+
+      $tbody.append(
+        '<tr>'
+        + '<td class="date-col" style="text-align:left;">' + row.date + '</td>'
+        + '<td class="' + (row.winner === 'a' ? 'win-a' : '') + '">' + row.va + '</td>'
+        + '<td class="' + (row.winner === 'b' ? 'win-b' : '') + '">' + row.vb + '</td>'
+        + '<td class="' + (row.winner === 'tie' ? 'tie' : '') + '">' + winner_html + '</td>'
+        + '</tr>'
+      );
+    });
+    $('#pk-daily-section').show();
+  }
+</script>
+{% endblock %}

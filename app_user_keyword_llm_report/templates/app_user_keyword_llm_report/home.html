@@ -1,0 +1,472 @@
+{% extends 'base.html' %}
+
+{% block title %}
+  使用者關鍵詞查詢
+{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.2.0/github-markdown.min.css" />
+  <style>
+    /* ──────────────────────────────────────────────────────────
+       此頁面沿用 base.html 的 CSS 變數：
+         --navy, --navy2, --accent (#378ADD), --accent2 (#1D9E75),
+         --accent3 (#D85A30), --text, --muted, --border, --card, --radius
+       以下僅補充此頁面專屬樣式
+    ────────────────────────────────────────────────────────── */
+
+    /* ── Markdown 報告區 ── */
+    .markdown-body {
+      background: transparent !important;
+      color: var(--text) !important;
+    }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3 { color: var(--text); }
+    .markdown-body p, .markdown-body li { color: #c5d0dc; }
+    .markdown-body code { background: rgba(255,255,255,0.06); border-radius: 4px; padding: 1px 5px; }
+    .markdown-body blockquote { border-left-color: var(--accent); }
+
+    .report-bubble {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+    }
+
+    /* ── Typing indicator ── */
+    .typing-indicator .bubble {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: .6rem 1rem;
+      display: inline-flex; align-items: center; gap: .5rem;
+      color: var(--muted); font-size: .875rem;
+    }
+
+    /* ── 情緒標籤 (沿用 app_user_keyword_sentiment 的彩色風格) ── */
+    #senti_info li {
+      font-size: 13px; font-weight: 600;
+      padding: 6px 16px; border-radius: 999px;
+      list-style: none;
+    }
+
+    /* ── 文章數量表格 ── */
+    #keyword_article_count table {
+      color: var(--text); width: 100%; font-size: .875rem;
+      border-collapse: collapse;
+    }
+    #keyword_article_count thead tr {
+      border-bottom: 1px solid var(--border);
+      color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em;
+    }
+    #keyword_article_count td, #keyword_article_count th { padding: .45rem .6rem; }
+    #keyword_article_count tbody tr:nth-child(even) { background: rgba(255,255,255,.03); }
+    #keyword_article_count tbody tr:hover { background: rgba(255,255,255,.05); }
+  </style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <!-- ══ 標題 ══ -->
+  <div class="col-12">
+    <h1 class="page-heading">分析你關心的關鍵詞：讓 AI 幫你自動產生分析報告</h1>
+    <p class="page-subheading">你可以自行修改使用不同的 AI 模型</p>
+  </div>
+
+  <!-- ══ 左欄：輸入條件 ══ -->
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">輸入條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <div>
+          <label class="form-label-dark" for="input_keyword">關心哪個關鍵詞？</label>
+          <input id="input_keyword" name="userkey" value="烏克蘭 俄羅斯" class="form-input-dark"
+                 placeholder="例如：烏克蘭 俄羅斯" />
+          <div class="form-text-dark">全文搜尋關鍵字，可輸入多個，空白隔開。任何人名、產品、片語皆可。</div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">條件</label>
+          <div class="pill-group" id="cond-group">
+            <button class="pill-btn"        data-val="and">AND</button>
+            <button class="pill-btn active" data-val="or">OR</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">新聞類別</label>
+          <div class="pill-group" id="cate-group">
+            <button class="pill-btn active" data-val="全部">全部</button>
+            <button class="pill-btn" data-val="政治">政治</button>
+            <button class="pill-btn" data-val="國際">國際</button>            
+            <button class="pill-btn" data-val="國內">國內</button>
+            <button class="pill-btn" data-val="公共政策">公共政策</button>
+            <button class="pill-btn" data-val="醫療健康">醫療健康</button>
+            <button class="pill-btn" data-val="藝文">藝文</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">最近多少周？</label>
+          <div class="pill-group" id="wk-group">
+            <button class="pill-btn"        data-val="1">1</button>
+            <button class="pill-btn active" data-val="2">2</button>
+            <button class="pill-btn"        data-val="3">3</button>
+            <button class="pill-btn"        data-val="4">4</button>
+            <button class="pill-btn"        data-val="6">6</button>
+            <button class="pill-btn"        data-val="8">8</button>
+            <button class="pill-btn"        data-val="12">12</button>
+          </div>
+          <div class="form-text-dark">以最新資料時間為準，往前推多少周？</div>
+        </div>
+
+        <hr class="dark-divider">
+        <button type="button" id="btn_ok" class="btn-accent">AI 產生分析報告</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ 右欄：AI 報告（全寬） ══ -->
+  <div class="col-lg-7 d-flex flex-column gap-4">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">AI 聲量分析報告</span>
+      </div>
+      <div class="card-body markdown-body">
+        <div id="chat_container" class="overflow-auto pe-2" style="height:40vh; max-height:420px;"></div>
+      </div>
+    </div>
+  </div><!-- /col-lg-7 -->
+
+</div><!-- /row 第一列 -->
+
+<!-- ══ 第二列：出現頻率折線圖（全寬） ══ -->
+<div class="row g-4 mt-0">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">出現頻率以時間呈現</span>
+      </div>
+      <div class="card-body">
+        <div class="form-text-dark mb-2">觀察每個時間點的有多少篇報導（聲量大小）</div>
+        <canvas id="keyword_time_line_chart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 第三列：情緒圓餅圖 + 熱門程度 並排 ══ -->
+<div class="row g-4 mt-0">
+
+  <!-- 情緒圓餅圖 -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">情緒分析：文章層級</span>
+      </div>
+      <div class="card-body d-flex flex-column align-items-center justify-content-center">
+        <!-- 正方形容器確保圓餅圖不被壓縮，寬度填滿欄位 -->
+        <div style="position:relative; width:100%; max-width:100%; aspect-ratio:1/1;">
+          <canvas id="article_senti_pie_chart"></canvas>
+        </div>
+        <ul id="senti_info" class="list-unstyled d-flex flex-wrap justify-content-center gap-2 mt-3 mb-0"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 熱門程度 -->
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">熱門程度：有幾篇新聞報導提到它？</span>
+      </div>
+      <div class="card-body">
+        <ul id="keyword_article_count" class="mb-0"></ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══ 第四列：正反面情緒折線圖（全寬） ══ -->
+<div class="row g-4 mt-0">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0">正反面情緒變化</span>
+      </div>
+      <div class="card-body">
+        <div class="form-text-dark mb-2">每個時間點的正反面報導篇數（6 周含以上以 5 天為單位統計）</div>
+        <canvas id="sentiment_time_line_chart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.13.0/moment.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+
+  <script>
+  $(document).ready(function () {
+
+    // ── 共用圖表配色（對應 base.html 的 --accent / --accent3 / --muted） ──
+    const COLOR_POS  = '#378ADD';               // --accent  藍
+    const COLOR_NEG  = '#D85A30';               // --accent3 橘紅
+    const COLOR_NEU  = 'rgba(122,143,163,0.6)'; // --muted   灰
+    const COLOR_GRID = 'rgba(255,255,255,0.06)';
+    const COLOR_TICK = '#7a8fa3';
+
+    // ── Pill 單選切換 ──────────────────────────────────────────────────────
+    ['cond-group', 'cate-group', 'wk-group'].forEach(function (id) {
+      $('#' + id).on('click', '.pill-btn', function () {
+        $('#' + id + ' .pill-btn').removeClass('active');
+        $(this).addClass('active');
+      });
+    });
+
+    // ── 共用：讀取 pill 選中值 ─────────────────────────────────────────────
+    function getPillVal(groupId) {
+      return $('#' + groupId + ' .pill-btn.active').data('val');
+    }
+
+    // ── 共用：收集表單參數（含 CSRF） ────────────────────────────────────
+    function getFormParams() {
+      return {
+        userkey              : $('#input_keyword').val().trim(),
+        cond                 : getPillVal('cond-group'),
+        cate                 : getPillVal('cate-group'),
+        weeks                : getPillVal('wk-group'),
+        csrfmiddlewaretoken  : '{{ csrf_token }}'
+      };
+    }
+
+    // ── 按鈕事件 ──────────────────────────────────────────────────────────
+    $('#btn_ok').on('click', function () {
+      const p = getFormParams();
+      if (p.userkey.length < 2) {
+        alert('輸入關鍵字不可空白或小於兩個中文字！');
+        return;
+      }
+      call_ajax(p);
+      call_llm_report_generation_ajax(p);
+    });
+
+    // ── 呼叫資料分析 API（圖表資料） ──────────────────────────────────────
+    function call_ajax(p) {
+      $.ajax({
+        type  : 'POST',
+        url   : 'api_get_userkey_data/',
+        data  : p,
+        success: function (received) {
+          if (received['error']) {
+            alert('檢索異常回應: ' + received['error']);
+            return;
+          }
+
+          // 文章數量表格
+          const article_count = received['key_occurrence_cat'];
+          let tableHTML = `<table>
+            <thead><tr><th>關鍵詞</th><th>文章數量</th></tr></thead><tbody>`;
+          for (let key in article_count) {
+            tableHTML += `<tr><td>${key}</td><td>${article_count[key]}</td></tr>`;
+          }
+          tableHTML += `</tbody></table>`;
+          $('#keyword_article_count').html(tableHTML);
+
+          // 時間折線圖
+          showtimechart(received['key_time_freq']);
+
+          // 圓餅圖
+          drawPieChart(received['sentiCount']);
+
+          // 情緒標籤（後端 key 為英文，轉為中文顯示）
+          const data_pie = received['sentiCount'];
+          const labelMap  = { 'Positive': '正面', 'Negative': '負面', 'Neutral': '中立' };
+          const colorMap  = { 'Positive': COLOR_POS, 'Negative': COLOR_NEG, 'Neutral': '#7a8fa3' };
+          $('#senti_info').empty();
+          for (let k in data_pie) {
+            const label = labelMap[k] || k;
+            const c     = colorMap[k]  || '#aaaaaa';
+            $('#senti_info').append(`
+              <li style="background:${c}22; color:${c}; border:1px solid ${c}44;">
+                ${label}: ${data_pie[k]} 篇
+              </li>`);
+          }
+
+          // 正負情緒折線圖
+          drawLineChart(received['data_pos'], received['data_neg']);
+        },
+        error: function () {
+          alert('伺服器發生異常，請稍後再試。');
+        }
+      });
+    }
+
+    // ── 呼叫 LLM 報告 API ────────────────────────────────────────────────
+    function call_llm_report_generation_ajax(p) {
+      $('#chat_container').empty();
+      const typingIndicator = addTypingIndicator();
+
+      $.ajax({
+        type  : 'POST',
+        url   : 'api_get_userkey_llm_report/',
+        data  : p,
+        success: function (received) {
+          typingIndicator.remove();
+          if (received['error']) {
+            alert('檢索異常回應: ' + received['error']);
+            return;
+          }
+          if (received['report']) { displayReport(received['report']); }
+        },
+        error: function () {
+          typingIndicator.remove();
+          alert('伺服器發生異常，請稍後再試。');
+        }
+      });
+    }
+
+    // ── Typing indicator ──────────────────────────────────────────────────
+    function addTypingIndicator() {
+      const html = `
+        <div class="typing-indicator mb-3">
+          <div class="bubble">
+            <span class="spinner-grow spinner-grow-sm" role="status" aria-hidden="true"></span>
+            AI 正在思考，請耐心等候...
+          </div>
+        </div>`;
+      $('#chat_container').append(html);
+      scrollToBottom();
+      return $('.typing-indicator');
+    }
+
+    // ── 顯示報告（Markdown → HTML） ──────────────────────────────────────
+    function displayReport(report) {
+      const html = `
+        <div class="mb-3">
+          <div class="report-bubble markdown-body">${marked.parse(report)}</div>
+        </div>`;
+      $('#chat_container').append(html);
+      scrollToBottom();
+    }
+
+    function scrollToBottom() {
+      const el = document.getElementById('chat_container');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    // ══ 共用 Chart.js options helpers ══════════════════════════════════════
+    function timeXAxis() {
+      return {
+        type: 'time',
+        time: { unit: 'day', displayFormats: { day: 'MM/DD' } },
+        ticks: { fontColor: COLOR_TICK, fontSize: 11 },
+        gridLines: { display: false }
+      };
+    }
+    function countYAxis(label) {
+      return {
+        ticks: { beginAtZero: true, fontColor: COLOR_TICK, fontSize: 11 },
+        scaleLabel: { display: true, labelString: label, fontColor: COLOR_TICK, fontSize: 11 },
+        gridLines: { color: COLOR_GRID, zeroLineColor: 'rgba(255,255,255,0.1)' }
+      };
+    }
+
+    // ── 時間折線圖 ────────────────────────────────────────────────────────
+    let line_chart = null;
+    function showtimechart(data_key_time_freq) {
+      const ctx = document.getElementById('keyword_time_line_chart').getContext('2d');
+      if (line_chart) line_chart.destroy();
+      line_chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: [{
+            label: '出現次數',
+            borderColor: COLOR_POS,
+            backgroundColor: COLOR_POS + '26',
+            pointBackgroundColor: COLOR_POS,
+            pointRadius: 3,
+            borderWidth: 2,
+            fill: true,
+            data: data_key_time_freq
+          }]
+        },
+        options: {
+          responsive: true,
+          legend: { display: false },
+          scales: { xAxes: [timeXAxis()], yAxes: [countYAxis('出現次數')] }
+        }
+      });
+    }
+
+    // ── 情緒圓餅圖 ────────────────────────────────────────────────────────
+    let pie_chart = null;
+    function drawPieChart(chartdata) {
+      const ctx = document.getElementById('article_senti_pie_chart').getContext('2d');
+      if (pie_chart) pie_chart.destroy();
+      pie_chart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: ['正面', '負面', '中立'],
+          datasets: [{
+            data: [chartdata.Positive, chartdata.Negative, chartdata.Neutral],
+            backgroundColor: [
+              COLOR_POS + '99',
+              COLOR_NEG + '99',
+              COLOR_NEU
+            ],
+            borderColor: 'rgba(255,255,255,0.05)',
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          legend: { labels: { fontColor: '#e8edf2' } }
+        }
+      });
+    }
+
+    // ── 正負情緒折線圖 ────────────────────────────────────────────────────
+    let sentiment_line_chart = null;
+    function drawLineChart(data_pos, data_neg) {
+      const ctx = document.getElementById('sentiment_time_line_chart').getContext('2d');
+      if (sentiment_line_chart) sentiment_line_chart.destroy();
+      sentiment_line_chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          datasets: [
+            {
+              label: '正面',
+              data: data_pos,
+              borderColor: COLOR_POS,
+              backgroundColor: COLOR_POS + '1a',
+              pointBackgroundColor: COLOR_POS,
+              pointRadius: 3, borderWidth: 2, fill: true
+            },
+            {
+              label: '負面',
+              data: data_neg,
+              borderColor: COLOR_NEG,
+              backgroundColor: COLOR_NEG + '1a',
+              pointBackgroundColor: COLOR_NEG,
+              pointRadius: 3, borderWidth: 2, fill: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          legend: { display: true, labels: { fontColor: '#e8edf2' } },
+          scales: { xAxes: [timeXAxis()], yAxes: [countYAxis('篇數')] }
+        }
+      });
+    }
+
+  }); // ready
+  </script>
+{% endblock %}

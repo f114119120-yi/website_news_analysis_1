@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+
+{% block title %}輿情分析平台 - 熱門人物排行榜{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <!-- 頁面標題 -->
+  <div class="col-12">
+    <h1 class="page-heading">熱門人物排行榜</h1>
+    <p class="page-subheading">自動追蹤各大媒體，找出近期被報導最多次的焦點人物・近 4 週資料</p>
+  </div>
+
+  <!-- 左欄：篩選條件 -->
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">篩選條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <div>
+          <label class="form-label-dark">新聞類別</label>
+          <div class="pill-group" id="cate-group">
+            <button class="pill-btn active" data-val="全部">全部</button>
+            <button class="pill-btn" data-val="政治">政治</button>
+            <button class="pill-btn" data-val="國際">國際</button>
+            <button class="pill-btn" data-val="公共政策">公共政策</button>
+            <button class="pill-btn" data-val="醫療健康">醫療健康</button>
+            <button class="pill-btn" data-val="藝文">藝文</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">顯示數量</label>
+          <div class="pill-group" id="topk-group">
+            <button class="pill-btn" data-val="5">Top 5</button>
+            <button class="pill-btn active" data-val="10">Top 10</button>
+            <button class="pill-btn" data-val="20">Top 20</button>
+          </div>
+        </div>
+
+        <hr class="dark-divider">
+
+        <div class="meta-row mt-auto">
+          <div class="meta-dot"></div>
+          <span class="meta-text">資料範圍：最近 4 週</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 右欄：長條圖 -->
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">人物聲量長條圖</span>
+      </div>
+      <div class="card-body d-flex align-items-center">
+        <div class="chart-wrap" style="height:280px;">
+          <canvas id="mychart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部：詳細排行 -->
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">詳細聲量排行</span>
+      </div>
+      <div class="card-body">
+        <div id="person-list"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+<script>
+  const PALETTE = [
+    '#378ADD','#1D9E75','#D85A30','#D4537E','#7F77DD',
+    '#639922','#BA7517','#E24B4A','#0F6E56','#993C1D',
+    '#185FA5','#3B6D11','#854F0B','#993556','#534AB7'
+  ];
+
+  let barchart = null;
+
+  /* ---- 初始載入 ---- */
+  call_ajax();
+
+  /* ---- 事件綁定：類別 ---- */
+  $('#cate-group').on('click', '.pill-btn', function () {
+    $('#cate-group .pill-btn').removeClass('active');
+    $(this).addClass('active');
+    call_ajax();
+  });
+
+  /* ---- 事件綁定：數量 ---- */
+  $('#topk-group').on('click', '.pill-btn', function () {
+    $('#topk-group .pill-btn').removeClass('active');
+    $(this).addClass('active');
+    call_ajax();
+  });
+
+  /* ---- AJAX ---- */
+  function call_ajax() {
+    const cate = $('#cate-group .pill-btn.active').data('val');
+    const topk = $('#topk-group .pill-btn.active').data('val');
+
+    $.ajax({
+      type: 'POST',
+      url: '/topperson/api_get_topPerson/',
+      data: {
+        news_category: cate,
+        topk: topk,
+        csrfmiddlewaretoken: '{{ csrf_token }}'
+      },
+      success: function (received) {
+        if (received.error) {
+          console.error('API error:', received.error);
+          return;
+        }
+        show_chart(received.chart_data);
+        show_person_list(received.wf_pairs);
+      },
+      error: function (xhr) {
+        console.error('Request failed:', xhr.status);
+      }
+    });
+  }
+
+  /* ---- 渲染：長條圖 ---- */
+  function show_chart(chart_data) {
+    const labels   = chart_data.labels;
+    const values   = chart_data.values;
+    const category = chart_data.category;
+    const colors   = values.map(function (_, i) { return PALETTE[i % PALETTE.length]; });
+
+    if (barchart) barchart.destroy();
+
+    barchart = new Chart(document.getElementById('mychart'), {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: category + ' 聲量',
+          data: values,
+          backgroundColor: colors.map(function (c) { return c + 'CC'; }),
+          borderColor: colors,
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        legend: { display: false },
+        scales: {
+          yAxes: [{
+            ticks: { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { color: 'rgba(255,255,255,0.06)', zeroLineColor: 'rgba(255,255,255,0.1)' }
+          }],
+          xAxes: [{
+            ticks: { fontColor: '#7a8fa3', fontSize: 11 },
+            gridLines: { display: false }
+          }]
+        }
+      }
+    });
+  }
+
+  /* ---- 渲染：人物排行列表 ---- */
+  function show_person_list(items) {
+    if (!items || items.length === 0) return;
+    const max  = items[0][1] || 1;
+    const $list = $('#person-list').empty();
+
+    items.forEach(function (item, i) {
+      const name  = item[0];
+      const count = item[1];
+      const pct   = Math.round((count / max) * 100);
+      const color = PALETTE[i % PALETTE.length];
+      const badge = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : 'rank-n';
+
+      $list.append(
+        `<div class="rank-row">
+           <div class="rank-badge ${badge}">${i + 1}</div>
+           <span class="rank-name">${name}</span>
+           <div class="bar-track">
+             <div class="bar-fill" style="width:${pct}%; background:${color};"></div>
+           </div>
+           <span class="rank-count">${count}</span>
+         </div>`
+      );
+    });
+  }
+</script>
+{% endblock %}

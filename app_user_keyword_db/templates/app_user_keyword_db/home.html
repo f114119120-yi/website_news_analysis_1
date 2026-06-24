@@ -1,0 +1,394 @@
+{% extends 'base.html' %}
+
+{% block title %}輿情分析平台 - 自訂關鍵詞查詢(DB版){% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+  <div class="col-12">
+    <h1 class="page-heading">分析你關心的關鍵詞(DB版)</h1>
+    <p class="page-subheading">針對你輸入的個別關鍵詞進行熱門程度、時間趨勢與關聯分析</p>
+  </div>
+
+  <!-- 左欄：查詢條件 -->
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">查詢條件</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-4">
+
+        <div>
+          <label class="form-label-dark" for="input_keyword">關鍵詞（空白隔開，可輸入多個）</label>
+          <input id="input_keyword" name="userkey" value="烏克蘭 俄羅斯"
+                 class="form-input-dark" placeholder="例：台灣 半導體" />
+          <div class="form-text-dark">任何人名、產品名、片語、特定詞皆可</div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">條件邏輯</label>
+          <div class="pill-group" id="cond-group">
+            <button class="pill-btn" data-val="and">AND（同時出現）</button>
+            <button class="pill-btn active" data-val="or">OR（任一出現）</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">新聞類別</label>
+          <div class="pill-group" id="cate-group">
+            <button class="pill-btn active" data-val="全部">全部</button>
+            <button class="pill-btn" data-val="政治">政治</button>
+            <button class="pill-btn" data-val="國內">國內</button>
+            <button class="pill-btn" data-val="國際">國際</button>
+            <button class="pill-btn" data-val="公共政策">公共政策</button>
+            <button class="pill-btn" data-val="醫療健康">醫療健康</button>
+            <button class="pill-btn" data-val="藝文">藝文</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label-dark">分析時間（最近幾週）</label>
+          <div class="pill-group" id="wk-group">
+            <button class="pill-btn" data-val="1">1 週</button>
+            <button class="pill-btn active" data-val="2">2 週</button>
+            <button class="pill-btn" data-val="3">3 週</button>
+            <button class="pill-btn" data-val="4">4 週</button>
+            <button class="pill-btn" data-val="6">6 週</button>
+            <button class="pill-btn" data-val="8">8 週</button>
+            <button class="pill-btn" data-val="12">12 週</button>
+          </div>
+          <div class="form-text-dark">以最新資料時間為準，往前推算</div>
+        </div>
+
+        <hr class="dark-divider">
+        <button type="button" id="btn_ok" class="btn-accent">開始查詢</button>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 右欄：圖表 + 統計 -->
+  <div class="col-lg-7 d-flex flex-column gap-4">
+    <div class="card">
+      <div class="card-header">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">聲量時間趨勢</span>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap" style="height:200px;">
+          <canvas id="keyword_time_line_chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="card h-100">
+          <div class="card-header">
+            <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">相關報導篇數</span>
+          </div>
+          <div class="card-body">
+            <ul id="keyword_article_count" class="list-unstyled mb-0"></ul>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card h-100">
+          <div class="card-header">
+            <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">提及總次數</span>
+          </div>
+          <div class="card-body">
+            <ul id="keyword_frequency" class="list-unstyled mb-0"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ★ 新功能：關鍵詞關聯分析 -->
+  <div class="col-12" id="coword-section" style="display:none;">
+    <div class="card">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="form-label-dark mb-0" style="margin-bottom:0 !important;">關鍵詞關聯分析（共現詞網絡）</span>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="d-flex align-items-center gap-2" style="font-size:11px; color:var(--muted);">
+            <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#378ADD;flex-shrink:0;"></span>查詢詞
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#1D9E75;margin-left:6px;flex-shrink:0;"></span>強關聯
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#7F77DD;margin-left:6px;flex-shrink:0;"></span>弱關聯
+          </div>
+          <div class="pill-group" id="coword-strength">
+            <button class="pill-btn active" data-min="0">全部</button>
+            <button class="pill-btn" data-min="30">強關聯</button>
+            <button class="pill-btn" data-min="60">極強</button>
+          </div>
+        </div>
+      </div>
+      <div class="card-body p-0" style="position:relative;">
+        <svg id="coword-svg" style="width:100%; height:440px; display:block; border-radius:0 0 10px 10px;"></svg>
+        <div id="coword-tooltip" style="
+          position:fixed; display:none; pointer-events:none;
+          background:var(--navy2); border:1px solid var(--border);
+          border-radius:8px; padding:8px 14px; font-size:12px;
+          color:var(--text); box-shadow:0 4px 16px rgba(0,0,0,0.5); z-index:9999; line-height:1.7;">
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.13.0/moment.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.7.3/Chart.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+  let line_chart = null;
+  let all_graph_data = null;
+
+  /* ----------------------------------------------------------------
+     後端整合說明：
+     在 call_ajax 的 success 回呼中，若後端已實作共現詞 API，
+     received.coword_data 應回傳：
+       { nodes: [{id, label, group, size}],
+         links: [{source, target, weight}] }
+     若尚未實作則使用下方 mock_coword_data() 產生示意資料。
+  ---------------------------------------------------------------- */
+  function mock_coword_data(keywords) {
+    const bank = {
+      '烏克蘭': ['俄羅斯','北約','歐盟','戰爭','援助','美國','制裁','難民','停火','糧食'],
+      '俄羅斯': ['普丁','核武','天然氣','制裁','軍事','白俄羅斯','克里米亞','能源','飛彈','盧布'],
+      '台灣':   ['半導體','晶片','中國','美國','外交','國防','台積電','選舉','海峽','科技'],
+      '半導體': ['台積電','輝達','英特爾','晶片','AI','供應鏈','美國','補貼','三星','封裝'],
+    };
+    const kw   = keywords[0] || '烏克蘭';
+    const pool = bank[kw] || ['媒體','報導','議題','政策','聲量','分析','新聞','輿論','評論','討論'];
+    const nodes = [{ id: kw, label: kw, group: 'query', size: 22 }];
+    const links = [];
+    pool.slice(0, 9).forEach(function (w, i) {
+      const weight = Math.floor(Math.random() * 80 + 10);
+      nodes.push({ id: w, label: w, group: weight >= 50 ? 'strong' : 'weak', size: 10 + Math.floor(weight / 10) });
+      links.push({ source: kw, target: w, weight: weight });
+    });
+    for (let i = 1; i < Math.min(nodes.length, 6); i++) {
+      for (let j = i + 1; j < Math.min(nodes.length, 5); j++) {
+        if (Math.random() > 0.55) {
+          links.push({ source: nodes[i].id, target: nodes[j].id, weight: Math.floor(Math.random() * 35 + 5) });
+        }
+      }
+    }
+    return { nodes: nodes, links: links };
+  }
+
+  /* ---- D3 Force Graph ---- */
+  function draw_force_graph(data) {
+    all_graph_data = data;
+    render_graph(0);
+  }
+
+  function render_graph(min_weight) {
+    if (!all_graph_data) return;
+    const data = all_graph_data;
+
+    const filtered_links = data.links.filter(function (l) { return l.weight >= min_weight; });
+    const used_ids = new Set();
+    filtered_links.forEach(function (l) {
+      used_ids.add(typeof l.source === 'object' ? l.source.id : l.source);
+      used_ids.add(typeof l.target === 'object' ? l.target.id : l.target);
+    });
+    data.nodes.filter(function (n) { return n.group === 'query'; }).forEach(function (n) { used_ids.add(n.id); });
+    const filtered_nodes = data.nodes.filter(function (n) { return used_ids.has(n.id); });
+
+    /* 深拷貝節點，避免 D3 修改原始資料影響重繪 */
+    const nodes_copy = filtered_nodes.map(function (n) { return Object.assign({}, n); });
+    const links_copy = filtered_links.map(function (l) {
+      return { source: typeof l.source === 'object' ? l.source.id : l.source,
+               target: typeof l.target === 'object' ? l.target.id : l.target,
+               weight: l.weight };
+    });
+
+    const svg_el = document.getElementById('coword-svg');
+    const W = svg_el.getBoundingClientRect().width || 800;
+    const H = 440;
+    const color_map = { query: '#378ADD', strong: '#1D9E75', weak: '#7F77DD' };
+
+    const svg = d3.select('#coword-svg');
+    svg.selectAll('*').remove();
+
+    svg.append('defs').append('marker')
+      .attr('id', 'arrow').attr('viewBox', '-0 -4 8 8')
+      .attr('refX', 16).attr('refY', 0)
+      .attr('orient', 'auto').attr('markerWidth', 5).attr('markerHeight', 5)
+      .append('path').attr('d', 'M 0,-4 L 8,0 L 0,4')
+      .attr('fill', 'rgba(255,255,255,0.12)');
+
+    const g = svg.append('g');
+    svg.call(d3.zoom().scaleExtent([0.35, 2.8]).on('zoom', function (event) {
+      g.attr('transform', event.transform);
+    }));
+
+    const sim = d3.forceSimulation(nodes_copy)
+      .force('link', d3.forceLink(links_copy).id(function (d) { return d.id; })
+        .distance(function (d) { return Math.max(80, 140 - d.weight * 0.5); }))
+      .force('charge', d3.forceManyBody().strength(-260))
+      .force('center', d3.forceCenter(W / 2, H / 2))
+      .force('collision', d3.forceCollide().radius(function (d) { return d.size + 12; }));
+
+    /* 邊 */
+    const link = g.append('g').attr('class', 'links')
+      .selectAll('line').data(links_copy).enter().append('line')
+      .attr('stroke', 'rgba(255,255,255,0.10)')
+      .attr('stroke-width', function (d) { return Math.max(1, d.weight / 22); })
+      .attr('marker-end', 'url(#arrow)');
+
+    /* 節點 */
+    const node = g.append('g').attr('class', 'nodes')
+      .selectAll('g').data(nodes_copy).enter().append('g')
+      .style('cursor', 'grab')
+      .call(d3.drag()
+        .on('start', function (event, d) {
+          if (!event.active) sim.alphaTarget(0.3).restart();
+          d.fx = d.x; d.fy = d.y;
+        })
+        .on('drag',  function (event, d) { d.fx = event.x; d.fy = event.y; })
+        .on('end',   function (event, d) {
+          if (!event.active) sim.alphaTarget(0);
+          d.fx = null; d.fy = null;
+        })
+      );
+
+    /* 外光暈（query 節點） */
+    node.filter(function (d) { return d.group === 'query'; })
+      .append('circle')
+      .attr('r', function (d) { return d.size + 7; })
+      .attr('fill', 'rgba(55,138,221,0.08)')
+      .attr('stroke', 'none');
+
+    node.append('circle')
+      .attr('r', function (d) { return d.size; })
+      .attr('fill', function (d) { return color_map[d.group] + '28'; })
+      .attr('stroke', function (d) { return color_map[d.group]; })
+      .attr('stroke-width', function (d) { return d.group === 'query' ? 2.5 : 1.2; });
+
+    node.append('text')
+      .text(function (d) { return d.label; })
+      .attr('text-anchor', 'middle').attr('dy', '0.35em')
+      .attr('font-size', function (d) { return d.group === 'query' ? '13px' : '11px'; })
+      .attr('font-weight', function (d) { return d.group === 'query' ? '700' : '400'; })
+      .attr('fill', function (d) { return d.group === 'query' ? '#e8edf2' : '#b0bec5'; })
+      .style('pointer-events', 'none')
+      .style('user-select', 'none');
+
+    /* Tooltip */
+    const tooltip = document.getElementById('coword-tooltip');
+    node.on('mouseover', function (event, d) {
+      const related = links_copy.filter(function (l) {
+        return l.source === d.id || l.target === d.id ||
+               (l.source.id && l.source.id === d.id) ||
+               (l.target.id && l.target.id === d.id);
+      });
+      const max_w = related.length ? Math.max.apply(null, related.map(function (l) { return l.weight; })) : '-';
+      tooltip.innerHTML = '<b style="color:#378ADD;">' + d.label + '</b><br>'
+        + '最高關聯強度：<b>' + max_w + '</b><br>'
+        + '共現連結數：<b>' + related.length + '</b>';
+      tooltip.style.display = 'block';
+    }).on('mousemove', function (event) {
+      tooltip.style.left = (event.clientX + 16) + 'px';
+      tooltip.style.top  = (event.clientY - 12) + 'px';
+    }).on('mouseout', function () {
+      tooltip.style.display = 'none';
+    });
+
+    sim.on('tick', function () {
+      link.attr('x1', function (d) { return d.source.x; }).attr('y1', function (d) { return d.source.y; })
+          .attr('x2', function (d) { return d.target.x; }).attr('y2', function (d) { return d.target.y; });
+      node.attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ')'; });
+    });
+  }
+
+  /* ---- 強度篩選 ---- */
+  $('#coword-strength').on('click', '.pill-btn', function () {
+    $('#coword-strength .pill-btn').removeClass('active');
+    $(this).addClass('active');
+    render_graph(parseInt($(this).data('min')) || 0);
+  });
+
+  /* ---- Pill 單選工廠 ---- */
+  ['cond-group', 'cate-group', 'wk-group'].forEach(function (id) {
+    $('#' + id).on('click', '.pill-btn', function () {
+      $('#' + id + ' .pill-btn').removeClass('active');
+      $(this).addClass('active');
+    });
+  });
+
+  $('#btn_ok').on('click', call_ajax);
+  call_ajax();
+
+  /* ---- AJAX ---- */
+  function call_ajax() {
+    const userkey = $('#input_keyword').val().trim();
+    const cond    = $('#cond-group .pill-btn.active').data('val');
+    const cate    = $('#cate-group .pill-btn.active').data('val');
+    const weeks   = $('#wk-group .pill-btn.active').data('val');
+
+    if (userkey.length < 2) { alert('輸入關鍵字不可空白或小於兩個字！'); return; }
+
+    $.ajax({
+      type: 'POST',
+      url: 'api_get_userkey_data/',
+      data: { userkey: userkey, cate: cate, weeks: weeks, cond: cond,
+              csrfmiddlewaretoken: '{{ csrf_token }}' },
+      success: function (received) {
+        if (received.error) { alert('檢索異常回應：' + received.error); return; }
+        render_stat_list('#keyword_article_count', received.key_occurrence_cat, '篇', '#378ADD');
+        render_stat_list('#keyword_frequency',     received.key_freq_cat,       '次', '#D85A30');
+        show_time_chart(received.key_time_freq);
+
+        const keywords  = userkey.split(/\s+/);
+        const coword    = received.coword_data || mock_coword_data(keywords);
+        $('#coword-section').show();
+        setTimeout(function () { draw_force_graph(coword); }, 80);
+      },
+      error: function (xhr) { console.error('Request failed:', xhr.status); }
+    });
+  }
+
+  function render_stat_list(selector, data, unit, color) {
+    const $ul = $(selector).empty();
+    for (const key in data) {
+      $ul.append('<li class="d-flex justify-content-between align-items-center mb-2 pb-2"'
+        + ' style="border-bottom:1px solid rgba(255,255,255,0.07);">'
+        + '<span style="color:var(--text);font-size:13px;">' + key + '</span>'
+        + '<span style="background:' + color + '22;color:' + color + ';border:1px solid ' + color + '44;'
+        + 'font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;">'
+        + data[key] + ' ' + unit + '</span></li>');
+    }
+  }
+
+  function show_time_chart(data) {
+    const ctx = document.getElementById('keyword_time_line_chart').getContext('2d');
+    if (line_chart) line_chart.destroy();
+    line_chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        datasets: [{
+          label: '出現次數', borderColor: '#378ADD',
+          backgroundColor: 'rgba(55,138,221,0.08)', borderWidth: 2,
+          pointBackgroundColor: '#378ADD', pointRadius: 3, fill: true, data: data
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        legend: { display: false },
+        scales: {
+          xAxes: [{ type: 'time', time: { unit: 'day', displayFormats: { day: 'MM/DD' } },
+                    ticks: { fontColor: '#7a8fa3', fontSize: 11 }, gridLines: { display: false } }],
+          yAxes: [{ ticks: { beginAtZero: true, fontColor: '#7a8fa3', fontSize: 11 },
+                    gridLines: { color: 'rgba(255,255,255,0.06)', zeroLineColor: 'rgba(255,255,255,0.1)' },
+                    scaleLabel: { display: true, labelString: '出現次數', fontColor: '#7a8fa3', fontSize: 11 } }]
+        }
+      }
+    });
+  }
+</script>
+{% endblock %}
